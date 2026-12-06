@@ -1,0 +1,2 @@
+# Proven false positive in initial commit 23517e32: empty `MISTRAL_API_KEY=` in `.env.example` bled across newline into `AMONT_MISTRAL_MONTHLY_CAP_EUR=10.0` (fixed in follow-up commit with explicit `""`).
+23517e32fa99272a788257d7ab316554c05584e8:.env.example:generic-api-key:16

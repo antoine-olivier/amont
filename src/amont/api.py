@@ -283,6 +283,13 @@ def create_app(
             **res.data,
         }
 
+    @app.get("/.well-known/security.txt")
+    def security_txt() -> FileResponse:
+        sec_file = static_dir / ".well-known" / "security.txt"
+        if not sec_file.is_file():
+            raise HTTPException(status_code=404, detail={"error_code": "SECURITY_TXT_MISSING"})
+        return FileResponse(str(sec_file), media_type="text/plain; charset=utf-8")
+
     @app.get("/", response_class=HTMLResponse)
     def greybox_root(lang: str = "en", nocss: int = 0) -> str:
         """P3 Greybox Hybrid Double View (View 1 Synoptic + View 2 Sealed Ledger), mono-safe."""
