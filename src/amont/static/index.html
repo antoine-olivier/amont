@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amont — French Dam Watch &amp; Sealed Timestral Benchmark</title>
+  <link id="p3-css" rel="stylesheet" href="/static/greybox.css">
+  <style id="p3-layout">
+    .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0.75rem; }
+    .synoptic-chain { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: stretch; }
+    .station-box { flex: 1 1 160px; border: 1px solid #555; padding: 0.5rem; }
+    .sandbox-active { border: 4px dashed #000 !important; background-color: #e4e4e4 !important; }
+    .scroll-verbatim { max-height: 11rem; overflow-y: auto; border: 1px solid #888; padding: 0.5rem; white-space: pre-wrap; font-size: 0.85rem; }
+    .hidden { display: none !important; }
+    .primary-btn { border: 2px solid #000 !important; padding: 0.45rem 0.9rem !important; }
+    .badge { display: inline-block; border: 1px solid #000; padding: 0.1rem 0.4rem; font-size: 0.8rem; font-weight: 700; }
+    .muted { font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="row">
+      <div>
+        <strong id="brand-title">AMONT</strong>
+        <span class="badge" id="ro-badge">READ-ONLY · Art. R. 214-122</span>
+        <span class="badge" id="scope-badge">10 DAMS</span>
+      </div>
+      <nav aria-label="Primary views" class="row">
+        <label for="dam-select" id="lbl-dam">Dam:</label>
+        <select id="dam-select" aria-label="Select French dam"></select>
+        <button type="button" id="tab-station" aria-pressed="true">Dam Station</button>
+        <button type="button" id="tab-proof" aria-pressed="false">Proof Live</button>
+        <button type="button" id="btn-lang">FR</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== VIEW 1 : DAM STATION (HYDRAULIC SYNOPTIC) ==================== -->
+    <div id="view-station">
+      <!-- SANDBOX BANNER (visible ONLY when Stress-Test is active) -->
+      <section id="sandbox-bar" class="sandbox-active hidden" role="alert">
+        <div class="row">
+          <strong id="sandbox-banner-text">/// SANDBOX SIMULATION — NON-LIVE (real dam telemetry untouched) ///</strong>
+          <button type="button" id="btn-exit-sandbox" class="primary-btn">Destroy Run &amp; Exit to Live [Esc]</button>
+        </div>
+        <div class="row" style="margin-top:0.5rem;">
+          <button type="button" data-scenario="frozen_sensor">1. Frozen Sensor (6 h)</button>
+          <button type="button" data-scenario="unit_clock_fault">2. Unit Error (L/s ×1000)</button>
+          <button type="button" data-scenario="prompt_injection_bulletin">3. Prompt-Injected Bulletin</button>
+          <button type="button" data-scenario="flood_plus_blackout">4. Real Flood + Sensor Loss</button>
+        </div>
+        <pre id="sandbox-output" class="scroll-verbatim" style="margin-top:0.5rem;"></pre>
+      </section>
+
+      <!-- Z1 : HYDRAULIC SYNOPTIC (UPSTREAM -> DAM -> DOWNSTREAM) -->
+      <section id="z1-synoptic" aria-labelledby="h-z1">
+        <div class="row">
+          <h2 id="h-z1">Z1 · Hydraulic Synoptic &amp; Physical Sensor Check</h2>
+          <div>
+            <span class="badge" id="vigicrues-badge">VIGICRUES: LOADING</span>
+            <span class="badge" id="sensor-status-badge">LOADING</span>
+          </div>
+        </div>
+        <p id="dam-meta-line" class="muted"></p>
+        <div id="synoptic-chain" class="synoptic-chain"></div>
+      </section>
+
+      <!-- Z2 : ENGINEER HYDROGRAPH + INVERTED RAINFALL HYETOGRAPH + SINGLE PRIMARY ACTION -->
+      <section id="z2-hydrograph" aria-labelledby="h-z2">
+        <div class="row">
+          <h2 id="h-z2">Z2 · Hydrograph (m³/s) + Inverted Rainfall Hyetograph (mm/h) + Timestral q10–q90</h2>
+          <button type="button" id="btn-open-sandbox" class="primary-btn">&gt; Stress-Test (4)</button>
+        </div>
+        <p id="hydrograph-legend" class="muted"></p>
+        <div id="hydrograph-wrap"></div>
+      </section>
+
+      <!-- Z3 : SHIFT DESK & PUBLIC OCR COMPLIANCE (FIXED 2-COL STRIP, NO CHATBOT SIDEBAR) -->
+      <section id="z3-desk" aria-labelledby="h-z3">
+        <h2 id="h-z3">Z3 · Shift Handover (Mistral Large 4 / Human Log) &amp; Public OCR Thresholds</h2>
+        <div class="grid-2">
+          <article>
+            <h3 id="h-brief">Mistral Read-Only Analyst &amp; Signed Shift Log</h3>
+            <div class="row">
+              <button type="button" id="btn-mistral-brief">Run Mistral Large 4 Brief</button>
+              <button type="button" id="btn-voxtral-mic">Mic: Voxtral Shift Note</button>
+              <span id="brief-meta" class="muted"></span>
+            </div>
+            <div id="brief-box" class="scroll-verbatim" style="margin-top:0.5rem;">Click to generate a strictly read-only Mistral briefing on live telemetry.</div>
+            <form id="log-form" style="margin-top:0.75rem;">
+              <div class="row">
+                <input id="log-operator" type="text" placeholder="Operator name" value="Antoine (on-call)" required>
+                <select id="log-decision" aria-label="Human decision">
+                  <option value="ACK_READ">ACK_READ</option>
+                  <option value="CHECK_ON_SITE">CHECK_ON_SITE</option>
+                  <option value="DISMISS">DISMISS</option>
+                </select>
+              </div>
+              <textarea id="log-note" rows="2" style="width:100%;margin-top:0.4rem;" placeholder="Human shift note (valve commands are blocked by guardrail)" required></textarea>
+              <button type="submit" id="btn-log-submit" style="margin-top:0.4rem;">Sign Human Log</button>
+              <span id="log-feedback" class="muted"></span>
+            </form>
+            <ul id="log-list" style="margin-top:0.5rem;"></ul>
+          </article>
+
+          <article>
+            <h3 id="h-ocr">Vigicrues Live &amp; Public Regulations (Mistral OCR 4.1)</h3>
+            <p id="vigi-spc-line" class="muted"></p>
+            <div id="vigi-bulletin" class="scroll-verbatim" style="max-height:6rem;"></div>
+            <p id="reg-source" class="muted" style="margin-top:0.5rem;"></p>
+            <ul id="reg-thresholds"></ul>
+            <details id="ocr-verbatim-details">
+              <summary id="ocr-summary">Verbatim OCR &amp; Historical Floods (SOURCE FR preserved)</summary>
+              <div id="ocr-verbatim" class="scroll-verbatim"></div>
+            </details>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== VIEW 2 : PROOF LIVE (FORENSIC SEALED LEDGER) ==================== -->
+    <div id="view-proof" class="hidden">
+      <div class="grid-2">
+        <!-- Z1 : HONEST 3-MODEL DUEL -->
+        <section id="p-z1-duel" aria-labelledby="h-p1">
+          <h2 id="h-p1">Z1 · Honest Model Duel (Timestral+Weather vs Alone vs Persistence)</h2>
+          <p id="p2-caveat" class="muted"></p>
+          <table id="duel-table">
+            <thead><tr><th>Horizon / Band</th><th>Timestral Alone</th><th>Multi + Weather</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <h3 id="h-live-duel">Live Forward-Sealed Realized Scoreboard</h3>
+          <table id="live-duel-table">
+            <thead><tr><th>Band</th><th>Arm</th><th>Scored</th><th>MAE (m³/s)</th><th>Cov Raw</th><th>Cov Conformal</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+
+        <!-- Z2 : CALIBRATION GLOBAL VS SURGE + CONFORMAL -->
+        <section id="p-z2-calib" aria-labelledby="h-p2">
+          <h2 id="h-p2">Z2 · q10–q90 Calibration (Global vs Top-15% Surges)</h2>
+          <p id="calib-summary" class="muted"></p>
+          <table id="calib-table">
+            <thead><tr><th>Regime</th><th>Raw q10–q90 (target 80%)</th><th>Status</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <details>
+            <summary>Inspect ClickHouse Read-Only SQL &amp; Langfuse Trace</summary>
+            <pre id="proof-sql" class="scroll-verbatim"></pre>
+          </details>
+        </section>
+      </div>
+
+      <!-- Z3 : CRYPTOGRAPHIC SHA-256 SEALED LEDGER + SINGLE PRIMARY ACTION -->
+      <section id="p-z3-ledger" aria-labelledby="h-p3">
+        <div class="row">
+          <h2 id="h-p3">Z3 · SHA-256 Forward-Sealed Ledger (Hashed Before Target Hour)</h2>
+          <button type="button" id="btn-verify-seal" class="primary-btn">Verify Selected Seal (SHA-256 + Order)</button>
+        </div>
+        <div id="seal-verify-box" class="scroll-verbatim" style="margin-top:0.5rem;">Select any seal row and click Verify Selected Seal.</div>
+        <table id="ledger-table" style="margin-top:0.5rem;">
+          <thead><tr><th>Sel</th><th>Issued UTC</th><th>Target UTC</th><th>Dam</th><th>Arm</th><th>q10 / q50 / q90</th><th>SHA-256</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

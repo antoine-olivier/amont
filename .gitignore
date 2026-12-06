@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv/
+.uv-cache/
+.pytest_cache/
+__pycache__/
+*.pyc
+amont_local.db
+amont_local.db-shm
+amont_local.db-wal
+dist/
+*.egg-info/

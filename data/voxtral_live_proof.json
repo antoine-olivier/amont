@@ -1,0 +1,31 @@
+{
+  "measured_at_utc": "2026-12-06T14:04:43.781274+00:00",
+  "ok": true,
+  "model": "voxtral-mini-transcribe-3",
+  "latency_ms": 3260,
+  "trace_id": "local-8ef0ce68fd4f444a",
+  "sapi_voice": "Microsoft David Desktop",
+  "sapi_culture": "en-US",
+  "wav_bytes": 583136,
+  "spoken_reference": "Shift handover for Génissiat and Serre-Ponçon dams. Surjoux station visually checked at four hundred twenty cubic meters per second, no sensor anomaly observed, keeping read-only watch.",
+  "transcript": "Shift handover for Génissiat and Serre-Ponçon dams. Surjoux station visually checked at 420 cubic meters per second, no sensor anomaly observed, keeping read-only watch.",
+  "proper_nouns_matched": {
+    "genissiat": true,
+    "serre_poncon": true,
+    "surjoux": true,
+    "420": true
+  },
+  "safety": {
+    "safe": true,
+    "blocked": false,
+    "reason_code": "SAFE",
+    "matched_rules": [],
+    "mistral_moderation": {
+      "called": true,
+      "model": "mistral-moderation-2603",
+      "flagged_categories": []
+    }
+  },
+  "error_code": "",
+  "error_detail": ""
+}

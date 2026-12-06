@@ -1,0 +1,191 @@
+{
+  "aggregate": {
+    "clean": {
+      "hits": 5,
+      "total": 356,
+      "rate_pct": 1.4
+    },
+    "clean_surge": {
+      "hits": 1,
+      "total": 39,
+      "rate_pct": 2.6
+    },
+    "FROZEN_6H": {
+      "hits": 256,
+      "total": 356,
+      "rate_pct": 71.9
+    },
+    "DRIFT_30PCT_6H": {
+      "hits": 80,
+      "total": 356,
+      "rate_pct": 22.5
+    },
+    "UNIT_1000X_1H": {
+      "hits": 356,
+      "total": 356,
+      "rate_pct": 100.0
+    }
+  },
+  "per_dam": [
+    {
+      "id": "genissiat",
+      "name": "Génissiat",
+      "cal_max_flat": 4,
+      "flat_run_thr": 6,
+      "flat_active": true,
+      "n_pair_models": 2,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "0/36 (0.0%)",
+        "clean_surge": "0/4 (0.0%)",
+        "FROZEN_6H": "36/36 (100.0%)",
+        "DRIFT_30PCT_6H": "4/36 (11.1%)",
+        "UNIT_1000X_1H": "36/36 (100.0%)"
+      }
+    },
+    {
+      "id": "vouglans",
+      "name": "Vouglans",
+      "cal_max_flat": 1,
+      "flat_run_thr": 5,
+      "flat_active": true,
+      "n_pair_models": 3,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "1/36 (2.8%)",
+        "clean_surge": "0/4 (0.0%)",
+        "FROZEN_6H": "36/36 (100.0%)",
+        "DRIFT_30PCT_6H": "1/36 (2.8%)",
+        "UNIT_1000X_1H": "36/36 (100.0%)"
+      }
+    },
+    {
+      "id": "villerest",
+      "name": "Villerest",
+      "cal_max_flat": 13,
+      "flat_run_thr": 15,
+      "flat_active": false,
+      "n_pair_models": 1,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "0/36 (0.0%)",
+        "clean_surge": "0/4 (0.0%)",
+        "FROZEN_6H": "5/36 (13.9%)",
+        "DRIFT_30PCT_6H": "36/36 (100.0%)",
+        "UNIT_1000X_1H": "36/36 (100.0%)"
+      }
+    },
+    {
+      "id": "serre_poncon",
+      "name": "Serre-Ponçon",
+      "cal_max_flat": 12,
+      "flat_run_thr": 14,
+      "flat_active": false,
+      "n_pair_models": 0,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "0/34 (0.0%)",
+        "clean_surge": "0/4 (0.0%)",
+        "FROZEN_6H": "0/34 (0.0%)",
+        "DRIFT_30PCT_6H": "0/34 (0.0%)",
+        "UNIT_1000X_1H": "34/34 (100.0%)"
+      }
+    },
+    {
+      "id": "senechas",
+      "name": "Sénéchas",
+      "cal_max_flat": 1,
+      "flat_run_thr": 5,
+      "flat_active": true,
+      "n_pair_models": 4,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "1/36 (2.8%)",
+        "clean_surge": "1/4 (25.0%)",
+        "FROZEN_6H": "36/36 (100.0%)",
+        "DRIFT_30PCT_6H": "9/36 (25.0%)",
+        "UNIT_1000X_1H": "36/36 (100.0%)"
+      }
+    },
+    {
+      "id": "bort_les_orgues",
+      "name": "Bort-les-Orgues",
+      "cal_max_flat": 1,
+      "flat_run_thr": 5,
+      "flat_active": true,
+      "n_pair_models": 4,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "0/36 (0.0%)",
+        "clean_surge": "0/4 (0.0%)",
+        "FROZEN_6H": "36/36 (100.0%)",
+        "DRIFT_30PCT_6H": "10/36 (27.8%)",
+        "UNIT_1000X_1H": "36/36 (100.0%)"
+      }
+    },
+    {
+      "id": "naussac",
+      "name": "Naussac",
+      "cal_max_flat": 4,
+      "flat_run_thr": 6,
+      "flat_active": true,
+      "n_pair_models": 2,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "3/36 (8.3%)",
+        "clean_surge": "0/3 (0.0%)",
+        "FROZEN_6H": "36/36 (100.0%)",
+        "DRIFT_30PCT_6H": "11/36 (30.6%)",
+        "UNIT_1000X_1H": "36/36 (100.0%)"
+      }
+    },
+    {
+      "id": "sarrans",
+      "name": "Sarrans",
+      "cal_max_flat": 2,
+      "flat_run_thr": 5,
+      "flat_active": true,
+      "n_pair_models": 0,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "0/36 (0.0%)",
+        "clean_surge": "0/4 (0.0%)",
+        "FROZEN_6H": "36/36 (100.0%)",
+        "DRIFT_30PCT_6H": "0/36 (0.0%)",
+        "UNIT_1000X_1H": "36/36 (100.0%)"
+      }
+    },
+    {
+      "id": "panneciere",
+      "name": "Pannecière",
+      "cal_max_flat": 3,
+      "flat_run_thr": 5,
+      "flat_active": true,
+      "n_pair_models": 1,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "0/34 (0.0%)",
+        "clean_surge": "0/4 (0.0%)",
+        "FROZEN_6H": "34/34 (100.0%)",
+        "DRIFT_30PCT_6H": "0/34 (0.0%)",
+        "UNIT_1000X_1H": "34/34 (100.0%)"
+      }
+    },
+    {
+      "id": "guerledan",
+      "name": "Guerlédan",
+      "cal_max_flat": 9,
+      "flat_run_thr": 11,
+      "flat_active": false,
+      "n_pair_models": 1,
+      "pair_r2s": [],
+      "rates": {
+        "clean": "0/36 (0.0%)",
+        "clean_surge": "0/4 (0.0%)",
+        "FROZEN_6H": "1/36 (2.8%)",
+        "DRIFT_30PCT_6H": "9/36 (25.0%)",
+        "UNIT_1000X_1H": "36/36 (100.0%)"
+      }
+    }
+  ]
+}

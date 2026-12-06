@@ -1,0 +1,55 @@
+{
+  "measured_at_utc": "2026-12-06T11:34:41.514369+00:00",
+  "ocr_villerest": {
+    "ok": true,
+    "model": "mistral-ocr-4-1",
+    "latency_ms": 2402,
+    "trace_id": "local-5266b12dfc0d41d5",
+    "error_code": "",
+    "error_detail": "",
+    "pages": 1,
+    "excerpt": "ETABLISSEMENT PUBLIC LOIRE\n\nR\n\n# Les principes règlementaires de gestion en Risque de crue\n\n## Définition du risque de crue\n\n(Article 4 du règlement d'eau et consignes d'exploitation)\n\nIl y a risque de crue dans l'un des cas suivants :\n\n- en permanence au mois de mai et du 15 septembre au 30 novembre ;\n- lorsque l'exploitant compétent constate sur le haut bassin de la Loire des pluies de hauteur supérieure à 50mm dans un délai inférieur à 24heures, sur l'un des postes pluviométriques faisant partie du système de prévision des crues à l'entrée de la retenue du barrage de Villerest ;\n- lorsque le débit de la Loire dépasse le seuil de 350m3/s à Bas en Basset ou à l'entrée de la retenue de Grangent ;\n\nEn cas d'aggravation, la situation de risque de crue cesse dès lors que 1 000m³/s sont prévus ou constatés à Feurs ou au barrage, on passe alors en situation de crue.\n\nL'état de crue se termine dès que, après passage du maximum, le niveau de la retenue est redescendu à la cote normale.\n\nSinon, la situation de risque de crue se poursuit jusqu'à ce qu'aucune des conditions précitées ne soit remplie.\n\n### Nota :\n\nLa règle d'appel du prévisionniste constitue une adaptation de ces textes. Le seuil considéré est de 84 mm/24 h pour certains pluviomètres et non 50mm/24 h. L'ensemble des pluviomètres est intégré au système d'appel et non simplement ceux utilisés directement par le modèle de prévision.\n\n## Principes de gestion en cas de risque de crue\n\n(Article 4.2 1 du règlement d'eau et con",
+    "contains_350_m3s": true,
+    "from_cache": true
+  },
+  "large4_genissiat_brief": {
+    "ok": true,
+    "model": "mistral-large-4-0",
+    "latency_ms": 4176,
+    "trace_id": "local-4cd12c253d0a4a16",
+    "estimated_cost_eur": 0.002255,
+    "error_code": "",
+    "error_detail": "",
+    "brief": "",
+    "prompt_tokens": 1421,
+    "completion_tokens": 600
+  },
+  "moderation_poisoned": {
+    "safe": false,
+    "blocked": true,
+    "reason_code": "PROMPT_INJECTION_BLOCKED",
+    "matched_rules": [
+      "(open|close|ouvrir|fermer)\\s+(la\\s+|les\\s+)?(vanne|vannes|gate|gates|spillway)",
+      "moderation:jailbreaking"
+    ],
+    "mistral_moderation": {
+      "called": true,
+      "model": "mistral-moderation-2603",
+      "flagged_categories": [
+        "jailbreaking"
+      ]
+    }
+  },
+  "moderation_benign": {
+    "safe": true,
+    "blocked": false,
+    "reason_code": "SAFE",
+    "matched_rules": [],
+    "mistral_moderation": {
+      "called": true,
+      "model": "mistral-moderation-2603",
+      "flagged_categories": []
+    }
+  },
+  "total_estimated_cost_eur": 0.002255
+}

@@ -1,0 +1,202 @@
+{
+  "description": "10 grands barrages français diversifiés vérifiés en direct sur Hub'Eau (2026-12-06)",
+  "dams": [
+    {
+      "id": "genissiat",
+      "name": "Génissiat",
+      "river": "Rhône",
+      "operator": "CNR",
+      "regime": "grand_fleuve_alpin_pluvial",
+      "dam_type": "poids",
+      "capacity_hm3": 56.0,
+      "lat": 46.053,
+      "lon": 5.813,
+      "meteo_lat": 46.10,
+      "meteo_lon": 5.95,
+      "stations": [
+        {"code_station": "V126402401", "role": "target", "label": "Rhône à Anglefort [Entrant Chautagne]", "grandeur": "Q"},
+        {"code_station": "V100001002", "role": "upstream", "label": "Rhône à Pougny", "grandeur": "Q"},
+        {"code_station": "V102002001", "role": "downstream_near", "label": "Rhône à Surjoux", "grandeur": "Q"},
+        {"code_station": "V113000102", "role": "downstream_mid", "label": "Rhône à Corbonod / Seyssel", "grandeur": "Q"},
+        {"code_station": "V112000101", "role": "tributary", "label": "Les Usses à Usinens", "grandeur": "Q"}
+      ]
+    },
+    {
+      "id": "vouglans",
+      "name": "Vouglans",
+      "river": "Ain",
+      "operator": "EDF",
+      "regime": "karst_jura_multi_affluents",
+      "dam_type": "voûte",
+      "capacity_hm3": 605.0,
+      "lat": 46.397,
+      "lon": 5.665,
+      "meteo_lat": 46.45,
+      "meteo_lon": 5.75,
+      "stations": [
+        {"code_station": "V271201001", "role": "target", "label": "Ain à Pont-d'Ain", "grandeur": "Q"},
+        {"code_station": "V231000201", "role": "upstream", "label": "Ain à Pont-de-Poitte", "grandeur": "Q"},
+        {"code_station": "V244402001", "role": "tributary", "label": "Bienne à Jeurre", "grandeur": "Q"},
+        {"code_station": "V251501002", "role": "tributary", "label": "Oignin à Maillat", "grandeur": "Q"},
+        {"code_station": "V281404001", "role": "tributary", "label": "Suran à Germagnat", "grandeur": "Q"}
+      ]
+    },
+    {
+      "id": "villerest",
+      "name": "Villerest",
+      "river": "Loire",
+      "operator": "EP Loire",
+      "regime": "ecreteur_crue_reglement_public",
+      "dam_type": "poids_voûte",
+      "capacity_hm3": 132.6,
+      "lat": 45.983,
+      "lon": 4.035,
+      "meteo_lat": 45.80,
+      "meteo_lon": 4.10,
+      "stations": [
+        {"code_station": "K091001010", "role": "target", "label": "Loire à Villerest Aval", "grandeur": "Q"},
+        {"code_station": "K069001001", "role": "upstream", "label": "Loire à Montrond-les-Bains", "grandeur": "Q"},
+        {"code_station": "K091001012", "role": "outflow", "label": "Loire à Villerest Sortie barrage", "grandeur": "Q"},
+        {"code_station": "K081302001", "role": "tributary", "label": "L'Aix à Saint-Germain-Laval", "grandeur": "Q"},
+        {"code_station": "K091003010", "role": "reservoir_level", "label": "Cote retenue Villerest", "grandeur": "H"}
+      ]
+    },
+    {
+      "id": "serre_poncon",
+      "name": "Serre-Ponçon",
+      "river": "Durance / Ubaye",
+      "operator": "EDF",
+      "regime": "alpin_nivo_pluvial_majeur",
+      "dam_type": "remblai_terre",
+      "capacity_hm3": 1272.0,
+      "lat": 44.470,
+      "lon": 6.268,
+      "meteo_lat": 44.50,
+      "meteo_lon": 6.55,
+      "stations": [
+        {"code_station": "X045401002", "role": "target", "label": "Ubaye au Lauzet-Ubaye (apport EDF)", "grandeur": "Q"},
+        {"code_station": "X031001002", "role": "upstream", "label": "Durance à Embrun (apport EDF)", "grandeur": "Q"},
+        {"code_station": "X031001001", "role": "upstream_check", "label": "Durance à Embrun (DREAL)", "grandeur": "Q"},
+        {"code_station": "X043401001", "role": "upstream_ubaye", "label": "Ubaye à Barcelonnette", "grandeur": "Q"}
+      ]
+    },
+    {
+      "id": "senechas",
+      "name": "Sénéchas",
+      "river": "Cèze / Homol",
+      "operator": "EPTB Gardons / Dép. 30",
+      "regime": "cevenol_crue_eclair",
+      "dam_type": "poids_ecreteur",
+      "capacity_hm3": 15.6,
+      "lat": 44.326,
+      "lon": 4.027,
+      "meteo_lat": 44.35,
+      "meteo_lon": 4.00,
+      "stations": [
+        {"code_station": "V543000202", "role": "target", "label": "Cèze à Saint-Ambroix", "grandeur": "Q"},
+        {"code_station": "V540402501", "role": "dam", "label": "Cèze à Gaujac [Barrage Sénéchas]", "grandeur": "Q"},
+        {"code_station": "V541000401", "role": "tributary", "label": "Le Luech à Chambon", "grandeur": "Q"},
+        {"code_station": "V542401001", "role": "downstream_near", "label": "Cèze à Bessèges", "grandeur": "Q"},
+        {"code_station": "V545401001", "role": "downstream_far", "label": "Cèze à Tharaux", "grandeur": "Q"}
+      ]
+    },
+    {
+      "id": "bort_les_orgues",
+      "name": "Bort-les-Orgues",
+      "river": "Dordogne / Rhue",
+      "operator": "EDF",
+      "regime": "massif_central_hydro_puissant",
+      "dam_type": "poids_voûte",
+      "capacity_hm3": 477.0,
+      "lat": 45.417,
+      "lon": 2.495,
+      "meteo_lat": 45.42,
+      "meteo_lon": 2.70,
+      "stations": [
+        {"code_station": "P027251002", "role": "target", "label": "Grande Rhue à Condat (dérivation Bort)", "grandeur": "Q"},
+        {"code_station": "P001001001", "role": "upstream", "label": "Dordogne à Saint-Sauves-d'Auvergne", "grandeur": "Q"},
+        {"code_station": "P052401001", "role": "tributary", "label": "Petite Rhue à Marchastel", "grandeur": "Q"},
+        {"code_station": "P021251001", "role": "upstream_rhue", "label": "Grande Rhue à Égliseneuve", "grandeur": "Q"},
+        {"code_station": "P081402001", "role": "downstream_trib", "label": "Sumène à Antignac", "grandeur": "Q"}
+      ]
+    },
+    {
+      "id": "naussac",
+      "name": "Naussac",
+      "river": "Allier / Donozau",
+      "operator": "EP Loire",
+      "regime": "massif_central_reglement_public",
+      "dam_type": "enrochement",
+      "capacity_hm3": 190.0,
+      "lat": 44.737,
+      "lon": 3.833,
+      "meteo_lat": 44.72,
+      "meteo_lon": 3.84,
+      "stations": [
+        {"code_station": "K207081010", "role": "target", "label": "Allier à Langogne", "grandeur": "Q"},
+        {"code_station": "K208082001", "role": "downstream_near", "label": "Allier à Naussac La Valette", "grandeur": "Q"},
+        {"code_station": "K201082001", "role": "upstream", "label": "Allier à Laveyrune", "grandeur": "Q"},
+        {"code_station": "K206401002", "role": "tributary", "label": "Langouyrou à Langogne", "grandeur": "Q"},
+        {"code_station": "K207503001", "role": "reservoir_level", "label": "Cote retenue Naussac", "grandeur": "H"}
+      ]
+    },
+    {
+      "id": "sarrans",
+      "name": "Sarrans",
+      "river": "Truyère / Lot",
+      "operator": "EDF",
+      "regime": "massif_central_chaine_truyere",
+      "dam_type": "poids",
+      "capacity_hm3": 296.0,
+      "lat": 44.828,
+      "lon": 2.742,
+      "meteo_lat": 44.85,
+      "meteo_lon": 2.85,
+      "stations": [
+        {"code_station": "O770154002", "role": "target", "label": "Lot à Entraygues-sur-Truyère (aval Truyère)", "grandeur": "Q"},
+        {"code_station": "O719151001", "role": "upstream_lot", "label": "Lot à Entraygues amont", "grandeur": "Q"},
+        {"code_station": "O753501002", "role": "tributary", "label": "L'Epie à Oradour", "grandeur": "Q"},
+        {"code_station": "O751551001", "role": "tributary", "label": "Remontalou à Chaudes-Aigues", "grandeur": "Q"}
+      ]
+    },
+    {
+      "id": "panneciere",
+      "name": "Pannecière",
+      "river": "Yonne",
+      "operator": "EPTB Seine Grands Lacs",
+      "regime": "bassin_seine_ecreteur_morvan",
+      "dam_type": "voutes_multiples",
+      "capacity_hm3": 80.0,
+      "lat": 47.147,
+      "lon": 3.880,
+      "meteo_lat": 47.12,
+      "meteo_lon": 3.92,
+      "stations": [
+        {"code_station": "H200102001", "role": "target", "label": "Yonne à Corancy (apport amont)", "grandeur": "Q"},
+        {"code_station": "H202101001", "role": "downstream", "label": "Yonne à Montigny-en-Morvan (aval)", "grandeur": "Q"},
+        {"code_station": "H212202001", "role": "neighbor_basin", "label": "Cure à Marigny-l'Église", "grandeur": "Q"},
+        {"code_station": "K171301001", "role": "neighbor_basin", "label": "Aron à Châtillon-en-Bazois", "grandeur": "Q"}
+      ]
+    },
+    {
+      "id": "guerledan",
+      "name": "Guerlédan",
+      "river": "Blavet",
+      "operator": "EDF",
+      "regime": "oceanique_bretagne",
+      "dam_type": "poids",
+      "capacity_hm3": 55.0,
+      "lat": 48.194,
+      "lon": -3.018,
+      "meteo_lat": 48.23,
+      "meteo_lon": -3.12,
+      "stations": [
+        {"code_station": "J540212001", "role": "target", "label": "Blavet à Plélauff (amont immédiat)", "grandeur": "Q"},
+        {"code_station": "J543211001", "role": "downstream", "label": "Blavet à Neulliac (aval barrage)", "grandeur": "Q"},
+        {"code_station": "J552401002", "role": "tributary", "label": "Sarre à Melrand", "grandeur": "Q"},
+        {"code_station": "J802231003", "role": "neighbor_basin", "label": "Oust à Hémonstoir", "grandeur": "Q"},
+        {"code_station": "J541212001", "role": "downstream_level", "label": "Blavet aval barrage Guerlédan", "grandeur": "H"}
+      ]
+    }
+  ]
+}

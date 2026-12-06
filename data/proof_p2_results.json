@@ -1,0 +1,1748 @@
+{
+  "proof": "P2-amont-timestral-meteo-multivariate",
+  "checkpoint": "mistralai/Timestral-123M@5a147287addda85f6acd8da3fb8858fe9af7e8f7",
+  "device": "cuda",
+  "runtime_s": 206.5,
+  "grid_start_utc": "2026-11-07T22:00:00+00:00",
+  "grid_end_utc": "2026-12-05T22:00:00+00:00",
+  "aggregate": {
+    "n_dams_ok": 10,
+    "cpu_probe_4v_3cov_ms": 130.9,
+    "scores_1_6h": {
+      "T_UNI": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6982,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 82.8
+      },
+      "T_METEO": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6628,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 81.3
+      },
+      "T_MULTI": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6542,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 83.3
+      },
+      "T_FULL": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6387,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 82.7
+      }
+    },
+    "scores_7_12h": {
+      "T_UNI": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.7112,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 82.7
+      },
+      "T_METEO": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6423,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 80.9
+      },
+      "T_MULTI": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6771,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 81.9
+      },
+      "T_FULL": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6519,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 82.3
+      }
+    },
+    "scores_surge_top15pct": {
+      "T_UNI": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.7016,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 66.8
+      },
+      "T_METEO": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6069,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 67.4
+      },
+      "T_MULTI": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6476,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 65.2
+      },
+      "T_FULL": {
+        "n_dams": 10,
+        "median_ratio_vs_persist": 0.6346,
+        "wins_vs_persist": 10,
+        "median_cov_q10_q90_pct": 61.3
+      }
+    },
+    "detection_all_dams": {
+      "UNI_RESID": {
+        "clean": {
+          "hits": 11,
+          "total": 346,
+          "rate_pct": 3.2
+        },
+        "clean_surge": {
+          "hits": 7,
+          "total": 39,
+          "rate_pct": 17.9
+        },
+        "FROZEN_6H": {
+          "hits": 10,
+          "total": 346,
+          "rate_pct": 2.9
+        },
+        "DRIFT_30PCT_6H": {
+          "hits": 78,
+          "total": 346,
+          "rate_pct": 22.5
+        },
+        "UNIT_1000X_1H": {
+          "hits": 346,
+          "total": 346,
+          "rate_pct": 100.0
+        }
+      },
+      "AMONT_HYBRID": {
+        "clean": {
+          "hits": 51,
+          "total": 346,
+          "rate_pct": 14.7
+        },
+        "clean_surge": {
+          "hits": 9,
+          "total": 39,
+          "rate_pct": 23.1
+        },
+        "FROZEN_6H": {
+          "hits": 278,
+          "total": 346,
+          "rate_pct": 80.3
+        },
+        "DRIFT_30PCT_6H": {
+          "hits": 91,
+          "total": 346,
+          "rate_pct": 26.3
+        },
+        "UNIT_1000X_1H": {
+          "hits": 345,
+          "total": 346,
+          "rate_pct": 99.7
+        }
+      }
+    }
+  },
+  "per_dam": [
+    {
+      "id": "genissiat",
+      "name": "Génissiat",
+      "river": "Rhône",
+      "regime": "grand_fleuve_alpin_pluvial",
+      "status": "OK",
+      "target_station": "V126402401",
+      "n_q_stations": 5,
+      "meteo_precip_sum_mm": 269.9,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 46.513,
+        "T_UNI": {
+          "mae": 43.751,
+          "ratio_vs_persist": 0.9406,
+          "cov_q10_q90_pct": 76.4,
+          "pinball": 15.362
+        },
+        "T_METEO": {
+          "mae": 42.508,
+          "ratio_vs_persist": 0.9139,
+          "cov_q10_q90_pct": 75.5,
+          "pinball": 14.818
+        },
+        "T_MULTI": {
+          "mae": 39.943,
+          "ratio_vs_persist": 0.8587,
+          "cov_q10_q90_pct": 76.2,
+          "pinball": 13.816
+        },
+        "T_FULL": {
+          "mae": 39.319,
+          "ratio_vs_persist": 0.8453,
+          "cov_q10_q90_pct": 75.6,
+          "pinball": 13.672
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 90.943,
+        "T_UNI": {
+          "mae": 89.429,
+          "ratio_vs_persist": 0.9834,
+          "cov_q10_q90_pct": 71.8,
+          "pinball": 32.008
+        },
+        "T_METEO": {
+          "mae": 84.038,
+          "ratio_vs_persist": 0.9241,
+          "cov_q10_q90_pct": 73.8,
+          "pinball": 30.04
+        },
+        "T_MULTI": {
+          "mae": 85.104,
+          "ratio_vs_persist": 0.9358,
+          "cov_q10_q90_pct": 68.5,
+          "pinball": 30.325
+        },
+        "T_FULL": {
+          "mae": 78.335,
+          "ratio_vs_persist": 0.8614,
+          "cov_q10_q90_pct": 73.0,
+          "pinball": 28.048
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 256,
+        "MAE_PERSIST": 242.711,
+        "T_UNI": {
+          "mae": 219.903,
+          "ratio_vs_persist": 0.906,
+          "cov_q10_q90_pct": 27.7,
+          "pinball": 78.771
+        },
+        "T_METEO": {
+          "mae": 212.283,
+          "ratio_vs_persist": 0.8746,
+          "cov_q10_q90_pct": 21.1,
+          "pinball": 76.838
+        },
+        "T_MULTI": {
+          "mae": 194.994,
+          "ratio_vs_persist": 0.8034,
+          "cov_q10_q90_pct": 25.8,
+          "pinball": 71.185
+        },
+        "T_FULL": {
+          "mae": 193.022,
+          "ratio_vs_persist": 0.7953,
+          "cov_q10_q90_pct": 23.0,
+          "pinball": 70.007
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 23.9,
+        "T_METEO": 26.3,
+        "T_MULTI": 29.3,
+        "T_FULL": 74.4
+      },
+      "detection": {
+        "has_cross_model": true,
+        "flat_enabled": true,
+        "n_windows": 35,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 3,
+            "total": 35,
+            "rate_pct": 8.6
+          },
+          "clean_surge": {
+            "hits": 2,
+            "total": 4,
+            "rate_pct": 50.0
+          },
+          "FROZEN_6H": {
+            "hits": 1,
+            "total": 35,
+            "rate_pct": 2.9
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 20,
+            "total": 35,
+            "rate_pct": 57.1
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 6,
+            "total": 35,
+            "rate_pct": 17.1
+          },
+          "clean_surge": {
+            "hits": 3,
+            "total": 4,
+            "rate_pct": 75.0
+          },
+          "FROZEN_6H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 33,
+            "total": 35,
+            "rate_pct": 94.3
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        }
+      }
+    },
+    {
+      "id": "vouglans",
+      "name": "Vouglans",
+      "river": "Ain",
+      "regime": "karst_jura_multi_affluents",
+      "status": "OK",
+      "target_station": "V271201001",
+      "n_q_stations": 5,
+      "meteo_precip_sum_mm": 228.4,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 17.531,
+        "T_UNI": {
+          "mae": 16.103,
+          "ratio_vs_persist": 0.9186,
+          "cov_q10_q90_pct": 76.0,
+          "pinball": 6.19
+        },
+        "T_METEO": {
+          "mae": 16.018,
+          "ratio_vs_persist": 0.9137,
+          "cov_q10_q90_pct": 75.8,
+          "pinball": 6.183
+        },
+        "T_MULTI": {
+          "mae": 14.758,
+          "ratio_vs_persist": 0.8418,
+          "cov_q10_q90_pct": 75.7,
+          "pinball": 5.423
+        },
+        "T_FULL": {
+          "mae": 14.856,
+          "ratio_vs_persist": 0.8474,
+          "cov_q10_q90_pct": 75.6,
+          "pinball": 5.411
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 41.741,
+        "T_UNI": {
+          "mae": 39.133,
+          "ratio_vs_persist": 0.9375,
+          "cov_q10_q90_pct": 72.7,
+          "pinball": 14.44
+        },
+        "T_METEO": {
+          "mae": 38.355,
+          "ratio_vs_persist": 0.9189,
+          "cov_q10_q90_pct": 76.8,
+          "pinball": 14.124
+        },
+        "T_MULTI": {
+          "mae": 34.713,
+          "ratio_vs_persist": 0.8316,
+          "cov_q10_q90_pct": 75.1,
+          "pinball": 12.266
+        },
+        "T_FULL": {
+          "mae": 34.719,
+          "ratio_vs_persist": 0.8318,
+          "cov_q10_q90_pct": 75.1,
+          "pinball": 12.234
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 252,
+        "MAE_PERSIST": 122.848,
+        "T_UNI": {
+          "mae": 105.422,
+          "ratio_vs_persist": 0.8581,
+          "cov_q10_q90_pct": 43.3,
+          "pinball": 38.279
+        },
+        "T_METEO": {
+          "mae": 102.104,
+          "ratio_vs_persist": 0.8311,
+          "cov_q10_q90_pct": 42.1,
+          "pinball": 37.883
+        },
+        "T_MULTI": {
+          "mae": 87.857,
+          "ratio_vs_persist": 0.7152,
+          "cov_q10_q90_pct": 48.8,
+          "pinball": 30.055
+        },
+        "T_FULL": {
+          "mae": 84.673,
+          "ratio_vs_persist": 0.6892,
+          "cov_q10_q90_pct": 46.0,
+          "pinball": 29.899
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 21.5,
+        "T_METEO": 24.6,
+        "T_MULTI": 28.3,
+        "T_FULL": 43.8
+      },
+      "detection": {
+        "has_cross_model": false,
+        "flat_enabled": true,
+        "n_windows": 35,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 2,
+            "total": 35,
+            "rate_pct": 5.7
+          },
+          "clean_surge": {
+            "hits": 1,
+            "total": 4,
+            "rate_pct": 25.0
+          },
+          "FROZEN_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 3,
+            "total": 35,
+            "rate_pct": 8.6
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        }
+      }
+    },
+    {
+      "id": "villerest",
+      "name": "Villerest",
+      "river": "Loire",
+      "regime": "ecreteur_crue_reglement_public",
+      "status": "OK",
+      "target_station": "K091001010",
+      "n_q_stations": 4,
+      "meteo_precip_sum_mm": 57.5,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 2.783,
+        "T_UNI": {
+          "mae": 2.58,
+          "ratio_vs_persist": 0.9273,
+          "cov_q10_q90_pct": 82.7,
+          "pinball": 1.072
+        },
+        "T_METEO": {
+          "mae": 2.589,
+          "ratio_vs_persist": 0.9306,
+          "cov_q10_q90_pct": 82.4,
+          "pinball": 1.08
+        },
+        "T_MULTI": {
+          "mae": 2.516,
+          "ratio_vs_persist": 0.9042,
+          "cov_q10_q90_pct": 83.5,
+          "pinball": 0.983
+        },
+        "T_FULL": {
+          "mae": 2.514,
+          "ratio_vs_persist": 0.9035,
+          "cov_q10_q90_pct": 83.8,
+          "pinball": 0.986
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 6.688,
+        "T_UNI": {
+          "mae": 6.529,
+          "ratio_vs_persist": 0.9763,
+          "cov_q10_q90_pct": 83.2,
+          "pinball": 2.702
+        },
+        "T_METEO": {
+          "mae": 6.524,
+          "ratio_vs_persist": 0.9754,
+          "cov_q10_q90_pct": 81.3,
+          "pinball": 2.725
+        },
+        "T_MULTI": {
+          "mae": 6.263,
+          "ratio_vs_persist": 0.9364,
+          "cov_q10_q90_pct": 82.3,
+          "pinball": 2.447
+        },
+        "T_FULL": {
+          "mae": 6.386,
+          "ratio_vs_persist": 0.9549,
+          "cov_q10_q90_pct": 83.3,
+          "pinball": 2.492
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 252,
+        "MAE_PERSIST": 24.399,
+        "T_UNI": {
+          "mae": 22.971,
+          "ratio_vs_persist": 0.9415,
+          "cov_q10_q90_pct": 27.4,
+          "pinball": 8.497
+        },
+        "T_METEO": {
+          "mae": 22.906,
+          "ratio_vs_persist": 0.9388,
+          "cov_q10_q90_pct": 25.8,
+          "pinball": 8.526
+        },
+        "T_MULTI": {
+          "mae": 22.221,
+          "ratio_vs_persist": 0.9107,
+          "cov_q10_q90_pct": 34.1,
+          "pinball": 7.761
+        },
+        "T_FULL": {
+          "mae": 22.246,
+          "ratio_vs_persist": 0.9117,
+          "cov_q10_q90_pct": 32.1,
+          "pinball": 7.816
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 21.2,
+        "T_METEO": 24.7,
+        "T_MULTI": 24.7,
+        "T_FULL": 38.4
+      },
+      "detection": {
+        "has_cross_model": false,
+        "flat_enabled": false,
+        "n_windows": 35,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 1,
+            "total": 35,
+            "rate_pct": 2.9
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        }
+      }
+    },
+    {
+      "id": "serre_poncon",
+      "name": "Serre-Ponçon",
+      "river": "Durance / Ubaye",
+      "regime": "alpin_nivo_pluvial_majeur",
+      "status": "OK",
+      "target_station": "X045401002",
+      "n_q_stations": 4,
+      "meteo_precip_sum_mm": 195.7,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 830,
+        "MAE_PERSIST": 1.197,
+        "T_UNI": {
+          "mae": 0.641,
+          "ratio_vs_persist": 0.5353,
+          "cov_q10_q90_pct": 82.9,
+          "pinball": 0.26
+        },
+        "T_METEO": {
+          "mae": 0.617,
+          "ratio_vs_persist": 0.5157,
+          "cov_q10_q90_pct": 80.2,
+          "pinball": 0.254
+        },
+        "T_MULTI": {
+          "mae": 0.64,
+          "ratio_vs_persist": 0.5348,
+          "cov_q10_q90_pct": 80.7,
+          "pinball": 0.249
+        },
+        "T_FULL": {
+          "mae": 0.655,
+          "ratio_vs_persist": 0.5474,
+          "cov_q10_q90_pct": 77.8,
+          "pinball": 0.25
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 830,
+        "MAE_PERSIST": 2.94,
+        "T_UNI": {
+          "mae": 1.942,
+          "ratio_vs_persist": 0.6606,
+          "cov_q10_q90_pct": 82.2,
+          "pinball": 0.817
+        },
+        "T_METEO": {
+          "mae": 1.901,
+          "ratio_vs_persist": 0.6465,
+          "cov_q10_q90_pct": 80.2,
+          "pinball": 0.737
+        },
+        "T_MULTI": {
+          "mae": 1.913,
+          "ratio_vs_persist": 0.6505,
+          "cov_q10_q90_pct": 81.6,
+          "pinball": 0.741
+        },
+        "T_FULL": {
+          "mae": 1.94,
+          "ratio_vs_persist": 0.6597,
+          "cov_q10_q90_pct": 78.7,
+          "pinball": 0.7
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 250,
+        "MAE_PERSIST": 9.001,
+        "T_UNI": {
+          "mae": 5.398,
+          "ratio_vs_persist": 0.5997,
+          "cov_q10_q90_pct": 76.4,
+          "pinball": 2.358
+        },
+        "T_METEO": {
+          "mae": 5.163,
+          "ratio_vs_persist": 0.5736,
+          "cov_q10_q90_pct": 70.8,
+          "pinball": 2.151
+        },
+        "T_MULTI": {
+          "mae": 5.22,
+          "ratio_vs_persist": 0.58,
+          "cov_q10_q90_pct": 67.6,
+          "pinball": 2.144
+        },
+        "T_FULL": {
+          "mae": 5.658,
+          "ratio_vs_persist": 0.6285,
+          "cov_q10_q90_pct": 60.4,
+          "pinball": 2.133
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 21.6,
+        "T_METEO": 24.7,
+        "T_MULTI": 25.4,
+        "T_FULL": 38.6
+      },
+      "detection": {
+        "has_cross_model": false,
+        "flat_enabled": false,
+        "n_windows": 33,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 33,
+            "total": 33,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 33,
+            "total": 33,
+            "rate_pct": 100.0
+          }
+        }
+      }
+    },
+    {
+      "id": "senechas",
+      "name": "Sénéchas",
+      "river": "Cèze / Homol",
+      "regime": "cevenol_crue_eclair",
+      "status": "OK",
+      "target_station": "V543000202",
+      "n_q_stations": 5,
+      "meteo_precip_sum_mm": 192.8,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 0.96,
+        "T_UNI": {
+          "mae": 0.527,
+          "ratio_vs_persist": 0.5486,
+          "cov_q10_q90_pct": 85.8,
+          "pinball": 0.204
+        },
+        "T_METEO": {
+          "mae": 0.445,
+          "ratio_vs_persist": 0.4633,
+          "cov_q10_q90_pct": 85.5,
+          "pinball": 0.149
+        },
+        "T_MULTI": {
+          "mae": 0.425,
+          "ratio_vs_persist": 0.4427,
+          "cov_q10_q90_pct": 87.4,
+          "pinball": 0.148
+        },
+        "T_FULL": {
+          "mae": 0.384,
+          "ratio_vs_persist": 0.4003,
+          "cov_q10_q90_pct": 86.3,
+          "pinball": 0.125
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 2.424,
+        "T_UNI": {
+          "mae": 1.46,
+          "ratio_vs_persist": 0.6022,
+          "cov_q10_q90_pct": 88.1,
+          "pinball": 0.603
+        },
+        "T_METEO": {
+          "mae": 1.104,
+          "ratio_vs_persist": 0.4555,
+          "cov_q10_q90_pct": 87.4,
+          "pinball": 0.331
+        },
+        "T_MULTI": {
+          "mae": 1.216,
+          "ratio_vs_persist": 0.5018,
+          "cov_q10_q90_pct": 87.0,
+          "pinball": 0.483
+        },
+        "T_FULL": {
+          "mae": 0.987,
+          "ratio_vs_persist": 0.407,
+          "cov_q10_q90_pct": 87.0,
+          "pinball": 0.309
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 252,
+        "MAE_PERSIST": 7.865,
+        "T_UNI": {
+          "mae": 4.952,
+          "ratio_vs_persist": 0.6296,
+          "cov_q10_q90_pct": 73.8,
+          "pinball": 2.083
+        },
+        "T_METEO": {
+          "mae": 3.672,
+          "ratio_vs_persist": 0.4669,
+          "cov_q10_q90_pct": 84.1,
+          "pinball": 1.062
+        },
+        "T_MULTI": {
+          "mae": 3.899,
+          "ratio_vs_persist": 0.4958,
+          "cov_q10_q90_pct": 78.6,
+          "pinball": 1.53
+        },
+        "T_FULL": {
+          "mae": 3.246,
+          "ratio_vs_persist": 0.4127,
+          "cov_q10_q90_pct": 82.1,
+          "pinball": 0.979
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 22.0,
+        "T_METEO": 25.3,
+        "T_MULTI": 28.7,
+        "T_FULL": 44.8
+      },
+      "detection": {
+        "has_cross_model": true,
+        "flat_enabled": true,
+        "n_windows": 35,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 21,
+            "total": 35,
+            "rate_pct": 60.0
+          },
+          "clean_surge": {
+            "hits": 4,
+            "total": 4,
+            "rate_pct": 100.0
+          },
+          "FROZEN_6H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 24,
+            "total": 35,
+            "rate_pct": 68.6
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        }
+      }
+    },
+    {
+      "id": "bort_les_orgues",
+      "name": "Bort-les-Orgues",
+      "river": "Dordogne / Rhue",
+      "regime": "massif_central_hydro_puissant",
+      "status": "OK",
+      "target_station": "P027251002",
+      "n_q_stations": 5,
+      "meteo_precip_sum_mm": 206.6,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 1.785,
+        "T_UNI": {
+          "mae": 1.26,
+          "ratio_vs_persist": 0.706,
+          "cov_q10_q90_pct": 87.0,
+          "pinball": 0.48
+        },
+        "T_METEO": {
+          "mae": 1.125,
+          "ratio_vs_persist": 0.6304,
+          "cov_q10_q90_pct": 85.1,
+          "pinball": 0.399
+        },
+        "T_MULTI": {
+          "mae": 1.113,
+          "ratio_vs_persist": 0.6233,
+          "cov_q10_q90_pct": 86.1,
+          "pinball": 0.429
+        },
+        "T_FULL": {
+          "mae": 1.047,
+          "ratio_vs_persist": 0.5866,
+          "cov_q10_q90_pct": 86.0,
+          "pinball": 0.385
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 3.415,
+        "T_UNI": {
+          "mae": 2.602,
+          "ratio_vs_persist": 0.7618,
+          "cov_q10_q90_pct": 89.8,
+          "pinball": 1.022
+        },
+        "T_METEO": {
+          "mae": 2.179,
+          "ratio_vs_persist": 0.6381,
+          "cov_q10_q90_pct": 87.1,
+          "pinball": 0.772
+        },
+        "T_MULTI": {
+          "mae": 2.404,
+          "ratio_vs_persist": 0.7038,
+          "cov_q10_q90_pct": 88.5,
+          "pinball": 0.987
+        },
+        "T_FULL": {
+          "mae": 2.2,
+          "ratio_vs_persist": 0.6441,
+          "cov_q10_q90_pct": 84.5,
+          "pinball": 0.817
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 252,
+        "MAE_PERSIST": 12.533,
+        "T_UNI": {
+          "mae": 9.695,
+          "ratio_vs_persist": 0.7735,
+          "cov_q10_q90_pct": 67.5,
+          "pinball": 3.644
+        },
+        "T_METEO": {
+          "mae": 8.024,
+          "ratio_vs_persist": 0.6402,
+          "cov_q10_q90_pct": 67.5,
+          "pinball": 2.8
+        },
+        "T_MULTI": {
+          "mae": 9.006,
+          "ratio_vs_persist": 0.7186,
+          "cov_q10_q90_pct": 66.7,
+          "pinball": 3.529
+        },
+        "T_FULL": {
+          "mae": 8.03,
+          "ratio_vs_persist": 0.6407,
+          "cov_q10_q90_pct": 62.3,
+          "pinball": 2.954
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 19.7,
+        "T_METEO": 21.9,
+        "T_MULTI": 26.7,
+        "T_FULL": 41.2
+      },
+      "detection": {
+        "has_cross_model": false,
+        "flat_enabled": true,
+        "n_windows": 35,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 6,
+            "total": 35,
+            "rate_pct": 17.1
+          },
+          "clean_surge": {
+            "hits": 4,
+            "total": 4,
+            "rate_pct": 100.0
+          },
+          "FROZEN_6H": {
+            "hits": 4,
+            "total": 35,
+            "rate_pct": 11.4
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 19,
+            "total": 35,
+            "rate_pct": 54.3
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        }
+      }
+    },
+    {
+      "id": "naussac",
+      "name": "Naussac",
+      "river": "Allier / Donozau",
+      "regime": "massif_central_reglement_public",
+      "status": "OK",
+      "target_station": "K207081010",
+      "n_q_stations": 4,
+      "meteo_precip_sum_mm": 96.9,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 0.287,
+        "T_UNI": {
+          "mae": 0.146,
+          "ratio_vs_persist": 0.5105,
+          "cov_q10_q90_pct": 89.9,
+          "pinball": 0.052
+        },
+        "T_METEO": {
+          "mae": 0.116,
+          "ratio_vs_persist": 0.4062,
+          "cov_q10_q90_pct": 87.1,
+          "pinball": 0.036
+        },
+        "T_MULTI": {
+          "mae": 0.087,
+          "ratio_vs_persist": 0.3025,
+          "cov_q10_q90_pct": 92.6,
+          "pinball": 0.034
+        },
+        "T_FULL": {
+          "mae": 0.087,
+          "ratio_vs_persist": 0.303,
+          "cov_q10_q90_pct": 89.0,
+          "pinball": 0.029
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 0.667,
+        "T_UNI": {
+          "mae": 0.42,
+          "ratio_vs_persist": 0.6292,
+          "cov_q10_q90_pct": 87.0,
+          "pinball": 0.165
+        },
+        "T_METEO": {
+          "mae": 0.288,
+          "ratio_vs_persist": 0.4321,
+          "cov_q10_q90_pct": 90.4,
+          "pinball": 0.088
+        },
+        "T_MULTI": {
+          "mae": 0.354,
+          "ratio_vs_persist": 0.5301,
+          "cov_q10_q90_pct": 86.5,
+          "pinball": 0.141
+        },
+        "T_FULL": {
+          "mae": 0.271,
+          "ratio_vs_persist": 0.4057,
+          "cov_q10_q90_pct": 90.0,
+          "pinball": 0.085
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 252,
+        "MAE_PERSIST": 1.969,
+        "T_UNI": {
+          "mae": 1.235,
+          "ratio_vs_persist": 0.6274,
+          "cov_q10_q90_pct": 73.0,
+          "pinball": 0.435
+        },
+        "T_METEO": {
+          "mae": 0.857,
+          "ratio_vs_persist": 0.4354,
+          "cov_q10_q90_pct": 79.8,
+          "pinball": 0.248
+        },
+        "T_MULTI": {
+          "mae": 0.948,
+          "ratio_vs_persist": 0.4816,
+          "cov_q10_q90_pct": 81.0,
+          "pinball": 0.355
+        },
+        "T_FULL": {
+          "mae": 0.752,
+          "ratio_vs_persist": 0.3818,
+          "cov_q10_q90_pct": 85.7,
+          "pinball": 0.231
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 19.2,
+        "T_METEO": 21.7,
+        "T_MULTI": 22.2,
+        "T_FULL": 35.2
+      },
+      "detection": {
+        "has_cross_model": true,
+        "flat_enabled": true,
+        "n_windows": 35,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 3,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 24,
+            "total": 35,
+            "rate_pct": 68.6
+          },
+          "clean_surge": {
+            "hits": 2,
+            "total": 3,
+            "rate_pct": 66.7
+          },
+          "FROZEN_6H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 34,
+            "total": 35,
+            "rate_pct": 97.1
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        }
+      }
+    },
+    {
+      "id": "sarrans",
+      "name": "Sarrans",
+      "river": "Truyère / Lot",
+      "regime": "massif_central_chaine_truyere",
+      "status": "OK",
+      "target_station": "O770154002",
+      "n_q_stations": 4,
+      "meteo_precip_sum_mm": 151.5,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 39.744,
+        "T_UNI": {
+          "mae": 27.438,
+          "ratio_vs_persist": 0.6904,
+          "cov_q10_q90_pct": 81.3,
+          "pinball": 9.274
+        },
+        "T_METEO": {
+          "mae": 27.632,
+          "ratio_vs_persist": 0.6953,
+          "cov_q10_q90_pct": 80.0,
+          "pinball": 9.232
+        },
+        "T_MULTI": {
+          "mae": 27.225,
+          "ratio_vs_persist": 0.685,
+          "cov_q10_q90_pct": 78.7,
+          "pinball": 9.325
+        },
+        "T_FULL": {
+          "mae": 27.46,
+          "ratio_vs_persist": 0.6909,
+          "cov_q10_q90_pct": 79.2,
+          "pinball": 9.215
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 73.616,
+        "T_UNI": {
+          "mae": 45.502,
+          "ratio_vs_persist": 0.6181,
+          "cov_q10_q90_pct": 74.8,
+          "pinball": 15.288
+        },
+        "T_METEO": {
+          "mae": 45.697,
+          "ratio_vs_persist": 0.6207,
+          "cov_q10_q90_pct": 73.7,
+          "pinball": 15.084
+        },
+        "T_MULTI": {
+          "mae": 44.109,
+          "ratio_vs_persist": 0.5992,
+          "cov_q10_q90_pct": 71.8,
+          "pinball": 15.084
+        },
+        "T_FULL": {
+          "mae": 44.135,
+          "ratio_vs_persist": 0.5995,
+          "cov_q10_q90_pct": 73.3,
+          "pinball": 14.821
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 252,
+        "MAE_PERSIST": 195.517,
+        "T_UNI": {
+          "mae": 87.28,
+          "ratio_vs_persist": 0.4464,
+          "cov_q10_q90_pct": 57.9,
+          "pinball": 29.989
+        },
+        "T_METEO": {
+          "mae": 90.241,
+          "ratio_vs_persist": 0.4616,
+          "cov_q10_q90_pct": 57.9,
+          "pinball": 29.803
+        },
+        "T_MULTI": {
+          "mae": 88.98,
+          "ratio_vs_persist": 0.4551,
+          "cov_q10_q90_pct": 55.6,
+          "pinball": 31.722
+        },
+        "T_FULL": {
+          "mae": 90.248,
+          "ratio_vs_persist": 0.4616,
+          "cov_q10_q90_pct": 54.4,
+          "pinball": 30.843
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 19.5,
+        "T_METEO": 21.8,
+        "T_MULTI": 22.4,
+        "T_FULL": 35.2
+      },
+      "detection": {
+        "has_cross_model": false,
+        "flat_enabled": true,
+        "n_windows": 35,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 3,
+            "total": 35,
+            "rate_pct": 8.6
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 34,
+            "total": 35,
+            "rate_pct": 97.1
+          }
+        }
+      }
+    },
+    {
+      "id": "panneciere",
+      "name": "Pannecière",
+      "river": "Yonne",
+      "regime": "bassin_seine_ecreteur_morvan",
+      "status": "OK",
+      "target_station": "H200102001",
+      "n_q_stations": 4,
+      "meteo_precip_sum_mm": 138.2,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 812,
+        "MAE_PERSIST": 0.262,
+        "T_UNI": {
+          "mae": 0.217,
+          "ratio_vs_persist": 0.8279,
+          "cov_q10_q90_pct": 83.5,
+          "pinball": 0.075
+        },
+        "T_METEO": {
+          "mae": 0.206,
+          "ratio_vs_persist": 0.7885,
+          "cov_q10_q90_pct": 84.1,
+          "pinball": 0.071
+        },
+        "T_MULTI": {
+          "mae": 0.204,
+          "ratio_vs_persist": 0.7813,
+          "cov_q10_q90_pct": 85.2,
+          "pinball": 0.073
+        },
+        "T_FULL": {
+          "mae": 0.204,
+          "ratio_vs_persist": 0.7787,
+          "cov_q10_q90_pct": 83.4,
+          "pinball": 0.071
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 810,
+        "MAE_PERSIST": 0.528,
+        "T_UNI": {
+          "mae": 0.472,
+          "ratio_vs_persist": 0.8955,
+          "cov_q10_q90_pct": 86.5,
+          "pinball": 0.177
+        },
+        "T_METEO": {
+          "mae": 0.437,
+          "ratio_vs_persist": 0.8277,
+          "cov_q10_q90_pct": 86.2,
+          "pinball": 0.162
+        },
+        "T_MULTI": {
+          "mae": 0.452,
+          "ratio_vs_persist": 0.8564,
+          "cov_q10_q90_pct": 85.6,
+          "pinball": 0.173
+        },
+        "T_FULL": {
+          "mae": 0.435,
+          "ratio_vs_persist": 0.8252,
+          "cov_q10_q90_pct": 85.8,
+          "pinball": 0.167
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 245,
+        "MAE_PERSIST": 1.782,
+        "T_UNI": {
+          "mae": 1.445,
+          "ratio_vs_persist": 0.811,
+          "cov_q10_q90_pct": 66.1,
+          "pinball": 0.523
+        },
+        "T_METEO": {
+          "mae": 1.337,
+          "ratio_vs_persist": 0.7501,
+          "cov_q10_q90_pct": 67.3,
+          "pinball": 0.488
+        },
+        "T_MULTI": {
+          "mae": 1.414,
+          "ratio_vs_persist": 0.7934,
+          "cov_q10_q90_pct": 63.7,
+          "pinball": 0.531
+        },
+        "T_FULL": {
+          "mae": 1.392,
+          "ratio_vs_persist": 0.781,
+          "cov_q10_q90_pct": 63.7,
+          "pinball": 0.518
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 16.1,
+        "T_METEO": 17.9,
+        "T_MULTI": 16.8,
+        "T_FULL": 20.4
+      },
+      "detection": {
+        "has_cross_model": false,
+        "flat_enabled": true,
+        "n_windows": 33,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 3,
+            "total": 33,
+            "rate_pct": 9.1
+          },
+          "UNIT_1000X_1H": {
+            "hits": 33,
+            "total": 33,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 33,
+            "total": 33,
+            "rate_pct": 100.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 33,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 33,
+            "total": 33,
+            "rate_pct": 100.0
+          }
+        }
+      }
+    },
+    {
+      "id": "guerledan",
+      "name": "Guerlédan",
+      "river": "Blavet",
+      "regime": "oceanique_bretagne",
+      "status": "OK",
+      "target_station": "J540212001",
+      "n_q_stations": 4,
+      "meteo_precip_sum_mm": 98.5,
+      "meteo_snow_sum_cm": 0.0,
+      "scores_1_6h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 0.126,
+        "T_UNI": {
+          "mae": 0.047,
+          "ratio_vs_persist": 0.3712,
+          "cov_q10_q90_pct": 80.2,
+          "pinball": 0.016
+        },
+        "T_METEO": {
+          "mae": 0.045,
+          "ratio_vs_persist": 0.3567,
+          "cov_q10_q90_pct": 79.9,
+          "pinball": 0.015
+        },
+        "T_MULTI": {
+          "mae": 0.042,
+          "ratio_vs_persist": 0.3371,
+          "cov_q10_q90_pct": 83.1,
+          "pinball": 0.014
+        },
+        "T_FULL": {
+          "mae": 0.045,
+          "ratio_vs_persist": 0.3533,
+          "cov_q10_q90_pct": 81.9,
+          "pinball": 0.015
+        }
+      },
+      "scores_7_12h": {
+        "n_cells": 840,
+        "MAE_PERSIST": 0.324,
+        "T_UNI": {
+          "mae": 0.159,
+          "ratio_vs_persist": 0.4901,
+          "cov_q10_q90_pct": 78.2,
+          "pinball": 0.054
+        },
+        "T_METEO": {
+          "mae": 0.153,
+          "ratio_vs_persist": 0.4718,
+          "cov_q10_q90_pct": 80.5,
+          "pinball": 0.051
+        },
+        "T_MULTI": {
+          "mae": 0.144,
+          "ratio_vs_persist": 0.4435,
+          "cov_q10_q90_pct": 80.6,
+          "pinball": 0.05
+        },
+        "T_FULL": {
+          "mae": 0.148,
+          "ratio_vs_persist": 0.4585,
+          "cov_q10_q90_pct": 81.3,
+          "pinball": 0.05
+        }
+      },
+      "scores_surge_top15pct": {
+        "n_cells": 252,
+        "MAE_PERSIST": 0.961,
+        "T_UNI": {
+          "mae": 0.366,
+          "ratio_vs_persist": 0.3808,
+          "cov_q10_q90_pct": 76.2,
+          "pinball": 0.125
+        },
+        "T_METEO": {
+          "mae": 0.363,
+          "ratio_vs_persist": 0.3779,
+          "cov_q10_q90_pct": 72.6,
+          "pinball": 0.121
+        },
+        "T_MULTI": {
+          "mae": 0.354,
+          "ratio_vs_persist": 0.3679,
+          "cov_q10_q90_pct": 77.8,
+          "pinball": 0.121
+        },
+        "T_FULL": {
+          "mae": 0.378,
+          "ratio_vs_persist": 0.3936,
+          "cov_q10_q90_pct": 75.0,
+          "pinball": 0.125
+        }
+      },
+      "latency_ms_median": {
+        "T_UNI": 15.3,
+        "T_METEO": 17.3,
+        "T_MULTI": 16.4,
+        "T_FULL": 17.4
+      },
+      "detection": {
+        "has_cross_model": false,
+        "flat_enabled": true,
+        "n_windows": 35,
+        "UNI_RESID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 2,
+            "total": 35,
+            "rate_pct": 5.7
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 32,
+            "total": 35,
+            "rate_pct": 91.4
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        },
+        "AMONT_HYBRID": {
+          "clean": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "clean_surge": {
+            "hits": 0,
+            "total": 4,
+            "rate_pct": 0.0
+          },
+          "FROZEN_6H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          },
+          "DRIFT_30PCT_6H": {
+            "hits": 0,
+            "total": 35,
+            "rate_pct": 0.0
+          },
+          "UNIT_1000X_1H": {
+            "hits": 35,
+            "total": 35,
+            "rate_pct": 100.0
+          }
+        }
+      }
+    }
+  ]
+}

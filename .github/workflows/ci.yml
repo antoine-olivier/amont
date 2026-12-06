@@ -1,0 +1,47 @@
+name: Amont CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Test, Seal & Runtime Probe (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run unit, invariant, hostile API, and Vigicrues tests
+        run: pytest -v
+
+      - name: Seed fresh SQLite DB and verify cold-start FastAPI runtime probe
+        env:
+          AMONT_STORAGE: sqlite
+          AMONT_SQLITE_PATH: /tmp/amont_ci.db
+        run: |
+          python -m amont.worker seed-p2
+          python scripts/runtime_probe.py
+
+      - name: Verify zero leaked secrets or hardcoded local paths
+        run: python scripts/check_repo_hygiene.py

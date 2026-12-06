@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "amont"
+version = "0.1.0"
+description = "Public real-time dam hydrology watch and forward-sealed Timestral benchmark on 10 diverse French dams (100% Mistral AI stack)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+    "pydantic>=2.9.0",
+    "numpy>=1.26.0",
+]
+
+[project.optional-dependencies]
+mistral = [
+    "mistralai>=2.6.0",
+    "langfuse>=5.0.0",
+    "clickhouse-connect>=0.8.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "httpx>=0.27.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

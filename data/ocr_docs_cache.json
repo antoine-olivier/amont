@@ -1,0 +1,49 @@
+{
+  "villerest_risk": {
+    "dam_ids": [
+      "villerest"
+    ],
+    "title": "EP Loire — Principes de gestion en Risque de crue (Villerest, Art. 4)",
+    "url": "https://www.eptb-loire.fr/wp-content/uploads/2013/09/4-Regl_en_Risque_de_Crue-2.pdf",
+    "ok": true,
+    "model": "mistral-ocr-4-1",
+    "latency_ms": 2402,
+    "trace_id": "local-5266b12dfc0d41d5",
+    "error_code": "",
+    "error_detail": "",
+    "pages": 1,
+    "excerpt": "ETABLISSEMENT PUBLIC LOIRE\n\nR\n\n# Les principes règlementaires de gestion en Risque de crue\n\n## Définition du risque de crue\n\n(Article 4 du règlement d'eau et consignes d'exploitation)\n\nIl y a risque de crue dans l'un des cas suivants :\n\n- en permanence au mois de mai et du 15 septembre au 30 novembre ;\n- lorsque l'exploitant compétent constate sur le haut bassin de la Loire des pluies de hauteur supérieure à 50mm dans un délai inférieur à 24heures, sur l'un des postes pluviométriques faisant partie du système de prévision des crues à l'entrée de la retenue du barrage de Villerest ;\n- lorsque le débit de la Loire dépasse le seuil de 350m3/s à Bas en Basset ou à l'entrée de la retenue de Grangent ;\n\nEn cas d'aggravation, la situation de risque de crue cesse dès lors que 1 000m³/s sont prévus ou constatés à Feurs ou au barrage, on passe alors en situation de crue.\n\nL'état de crue se termine dès que, après passage du maximum, le niveau de la retenue est redescendu à la cote normale.\n\nSinon, la situation de risque de crue se poursuit jusqu'à ce qu'aucune des conditions précitées ne soit remplie.\n\n### Nota :\n\nLa règle d'appel du prévisionniste constitue une adaptation de ces textes. Le seuil considéré est de 84 mm/24 h pour certains pluviomètres et non 50mm/24 h. L'ensemble des pluviomètres est intégré au système d'appel et non simplement ceux utilisés directement par le modèle de prévision.\n\n## Principes de gestion en cas de risque de crue\n\n(Article 4.2 1 du règlement d'eau et con",
+    "contains_350_m3s": true,
+    "from_cache": false
+  },
+  "villerest_alert_plan": {
+    "dam_ids": [
+      "villerest"
+    ],
+    "title": "EP Loire — Plan d'alerte retenue Villerest (cotes 324 / 324,5 / 325 m NGF)",
+    "url": "https://www.eptb-loire.fr/wp-content/uploads/2013/09/8-Regl_Plan_Alerte-2.pdf",
+    "ok": true,
+    "model": "mistral-ocr-4-1",
+    "latency_ms": 2355,
+    "trace_id": "local-e95272e63ae544b9",
+    "error_code": "",
+    "error_detail": "",
+    "pages": 1,
+    "excerpt": "ETABLISSEMENT PUBLIC LOIRE\n\nR\n\n## La sécurité de l'ouvrage : Le plan d'alerte\n\nL'ouvrage est soumis à un plan d'alerte depuis le 16 mars 1983. Les consignes d'application de ce plan d'alerte ont été approuvées le 21 juin 1985. Ses caractéristiques principales sont rappelées ci-après :\n\n⇒ personne physique expressément chargée de donner l'alerte :\n\n- Le Directeur de l'Etablissement Public Loire (titulaire),\n- Le responsable de l'exploitation permanente sur le site (suppléant BRL),\n\n⇒ service chargé du contrôle : DDEA de la Loire,\n\n⇒ Autorité Préfectorale : Monsieur le Préfet de la Loire.\n\n### Déclenchement du stade \"vigilance renforcée\"\n\n- lorsque la cote du plan d'eau dans la retenue, mesurée au barrage, dépasse 324 NGF (PHE),\n- en cas de prévision du débit supérieur à 8 400 m3/s, si les 6 pertuis sont en état de fonctionner ; ce débit devrait être réduit de 1 200 m3/s par pertuis ne fonctionnant pas,\n- en cas de faits anormaux susceptibles de compromettre la tenue de l'ouvrage, à terme (quelques semaines),\n- enfin, dans le cadre de l'organisation générale de la Défense.\n- A noter que la « consigne de surveillance pour un niveau de retenue supérieur à 316 m NGF » prévoit également le déclenchement du Plan d'alerte au stade \"vigilance renforcée\" au cas où la cote mesurée au barrage dépassera le plus haut niveau de remplissage connu (319 m NGF à ce jour).\n\n### Déclenchement du stade \"préoccupations sérieuses\"\n\n- lorsque la cote du plan d'eau dans la retenue dépasse la valeur de 324,50 NGF,\n- en cas de faits anormaux susceptibles de compromettre la tenue de l'ouvrage, à court terme (quelques jours).\n\n### Déclenchement du stade \"danger imminent - Alerte aux populations\"\n\n- lorsque la cote du plan d'eau dans la retenue dépasse la valeur de 325 NGF,\n- en cas de faits anormaux susceptibles de compromettre la tenue de l'ouvrage, à très court terme (quelques heures).\n\nCes différents états d'alerte déclenchent des mesures appropriées à la situation (surveillance permanente, essais des liaisons, alerte par le réseau de sirènes installées à l'aval du barrage).\n\nEtablissement public Loire\n\nSITUATION : D\n\n1/1"
+  },
+  "villerest_general": {
+    "dam_ids": [
+      "villerest"
+    ],
+    "title": "EP Loire — Textes particuliers applicables (Villerest, décret 1983)",
+    "url": "https://www.eptb-loire.fr/wp-content/uploads/2013/09/1-Regl_general-2.pdf",
+    "ok": true,
+    "model": "mistral-ocr-4-1",
+    "latency_ms": 1649,
+    "trace_id": "local-2dbf89b063be42df",
+    "error_code": "",
+    "error_detail": "",
+    "pages": 1,
+    "excerpt": "ETABLISSEMENT PUBLIC LOIRE\n\nR\n\n## Les textes particuliers applicables\n\nLe barrage de Villerest est propriété de l'Etablissement Public Loire qui en est le maître d'ouvrage.\n\nLe responsable de la surveillance de l'ouvrage est délégué pour le compte du maître d'ouvrage EP Loire dans le cadre d'un marché de prestations d'exploitation.\n\nPour la période du 1er janvier 2009 au 31 décembre 2013, cette prestation est assurée par BRL.\n\nLe Préfet de la Loire est chargé du contrôle de la gestion de Villerest (règlement d'eau et sécurité).\n\n### Les textes relatifs à l'exploitation de l'ouvrage sont :\n\n- le règlement d'eau de Villerest approuvé par décret du 4 mai 1983,\n- les consignes d'exploitation approuvées le 24 Avril 1985 par le Ministre de l'Environnement,\n- le courrier de l'EPALA du 21 juin 1988, validé par le service de police des eaux, qui définit les conditions d'ouverture de la vanne de fond.\n\n### Les textes relatifs à la surveillance de l'ouvrage et à l'organisation mise en place pour déclencher l'alerte aux autorités et aux populations sont :\n\n- le plan d'alerte du 16 mars 1983, approuvé par les ministres de l'Intérieur et de l'Environnement, puis modifié par le ministre de l'Intérieur le 29 avril 1985,\n- la consigne d'application du plan d'alerte du 21 juin 1985 approuvée par le Préfet de la Loire,\n- la « consigne de surveillance pour un niveau de retenue supérieure à 316 m NGF », approuvée par le Préfet de la Loire et notifiée à l'exploitant.\n\nEtablissement public Loire\n\nSITUATION : N, E, RC, C, D\n\n1/1"
+  }
+}

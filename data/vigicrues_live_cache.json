@@ -1,0 +1,321 @@
+{
+  "fetched_at_utc": "2026-12-06T14:04:38.776921+00:00",
+  "national_geojson_ok": true,
+  "troncons_indexed": 337,
+  "spc_count": 7,
+  "spc_bulletins_ok": 7,
+  "dams": {
+    "genissiat": {
+      "dam_id": "genissiat",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "V126402401",
+      "station_label": "Entrant Chautagne",
+      "spc_id": "18",
+      "spc_name": "Rhône amont-Saône",
+      "nearest_troncon": "Haut Rhône en amont du Guiers",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 22,
+      "historical_floods": [
+        {
+          "label": "Crue du 13/12/2023",
+          "height_m": null,
+          "flow_m3s": 1820.0
+        },
+        {
+          "label": "Crue du 28/01/2025",
+          "height_m": null,
+          "flow_m3s": 1570.0
+        }
+      ],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Rhône amont-Saône active — monitored reaches include: Saône de la Seille à Lyon, Saône à Lyon, Bas Rhône en amont de l'Isère, Haut Rhône en amont du Guiers, Haut Rhône du Guiers à l'Ain, Haut Rhône en aval de l'Ain.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    },
+    "vouglans": {
+      "dam_id": "vouglans",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "V271201001",
+      "station_label": "Pont-d'Ain",
+      "spc_id": "18",
+      "spc_name": "Rhône amont-Saône",
+      "nearest_troncon": "",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 22,
+      "historical_floods": [
+        {
+          "label": "Crue du 01/12/1961",
+          "height_m": null,
+          "flow_m3s": 1900.0
+        },
+        {
+          "label": "Crue du 23/01/2018",
+          "height_m": 3.29,
+          "flow_m3s": 1160.0
+        },
+        {
+          "label": "Crue du 15/11/2023",
+          "height_m": 2.99,
+          "flow_m3s": 1000.0
+        }
+      ],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Rhône amont-Saône active — monitored reaches include: Saône de la Seille à Lyon, Saône à Lyon, Bas Rhône en amont de l'Isère, Haut Rhône en amont du Guiers, Haut Rhône du Guiers à l'Ain, Haut Rhône en aval de l'Ain.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    },
+    "villerest": {
+      "dam_id": "villerest",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "K091001010",
+      "station_label": "Villerest [Aval]",
+      "spc_id": "30",
+      "spc_name": "Loire-Allier-Cher-Indre",
+      "nearest_troncon": "Loire forézienne",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 41,
+      "historical_floods": [
+        {
+          "label": "Crue du 02 novembre 2008",
+          "height_m": 6.6,
+          "flow_m3s": 1700.0
+        },
+        {
+          "label": "Crue du 03 décembre 2003",
+          "height_m": 6.29,
+          "flow_m3s": 1600.0
+        }
+      ],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Loire-Allier-Cher-Indre active — monitored reaches include: Dore amont, Dore aval, Couzes, Sioule intermédiaire, Sioule aval, Alagnon.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    },
+    "serre_poncon": {
+      "dam_id": "serre_poncon",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "X031001001",
+      "station_label": "Embrun [La Clapière]",
+      "spc_id": "20",
+      "spc_name": "Grand Delta",
+      "nearest_troncon": "Durance de Serre-Ponçon à Sisteron",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 22,
+      "historical_floods": [],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Grand Delta active — monitored reaches include: Cèze amont, Rhône de Pont St Esprit à Avignon, Aygues, Durance de Cadarache à Avignon, Ardèche amont, Cèze aval.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    },
+    "senechas": {
+      "dam_id": "senechas",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "V543000202",
+      "station_label": "St-Ambroix",
+      "spc_id": "20",
+      "spc_name": "Grand Delta",
+      "nearest_troncon": "Cèze amont",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 22,
+      "historical_floods": [],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Grand Delta active — monitored reaches include: Cèze amont, Rhône de Pont St Esprit à Avignon, Aygues, Durance de Cadarache à Avignon, Ardèche amont, Cèze aval.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    },
+    "bort_les_orgues": {
+      "dam_id": "bort_les_orgues",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "P001001001",
+      "station_label": "St-Sauves-d'Auvergne",
+      "spc_id": "32",
+      "spc_name": "Gironde-Adour-Dordogne",
+      "nearest_troncon": "",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 27,
+      "historical_floods": [],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Gironde-Adour-Dordogne active — monitored reaches include: Céou, Dordogne amont - Cère - Maronne, Dordogne moyenne, Dordogne aval, Corrèze, Dronne aval.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    },
+    "naussac": {
+      "dam_id": "naussac",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "K206401002",
+      "station_label": "Langogne [Langouyrou] [Passerelle bois]",
+      "spc_id": "30",
+      "spc_name": "Loire-Allier-Cher-Indre",
+      "nearest_troncon": "Haut Allier",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 41,
+      "historical_floods": [
+        {
+          "label": "Crue du 05 novembre 1994",
+          "height_m": 2.96,
+          "flow_m3s": 112.0
+        },
+        {
+          "label": "Crue du 12 juin 2020",
+          "height_m": 2.3,
+          "flow_m3s": 62.0
+        },
+        {
+          "label": "Crue du 16 octobre 2024",
+          "height_m": 2.24,
+          "flow_m3s": 57.0
+        }
+      ],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Loire-Allier-Cher-Indre active — monitored reaches include: Dore amont, Dore aval, Couzes, Sioule intermédiaire, Sioule aval, Alagnon.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    },
+    "sarrans": {
+      "dam_id": "sarrans",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "O719151001",
+      "station_label": "Entraygues-sur-Truyère",
+      "spc_id": "25",
+      "spc_name": "Garonne-Tarn-Lot",
+      "nearest_troncon": "Lot moyen",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 24,
+      "historical_floods": [
+        {
+          "label": "Crue du 03/12/2003",
+          "height_m": 8.67,
+          "flow_m3s": null
+        },
+        {
+          "label": "Crue du 05/11/1994",
+          "height_m": 7.69,
+          "flow_m3s": null
+        },
+        {
+          "label": "Crue du 12/02/2026",
+          "height_m": 6.5,
+          "flow_m3s": 550.0
+        }
+      ],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Garonne-Tarn-Lot active — monitored reaches include: Garonne marmandaise, Ariège - Hers vif, Dourdou - Sorgues - Rance, Hers Mort, Ger - Salat, Arize - Lèze.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    },
+    "panneciere": {
+      "dam_id": "panneciere",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "H202101001",
+      "station_label": "Montigny-en-Morvan [Chassy]",
+      "spc_id": "7",
+      "spc_name": "Seine moyenne-Yonne-Loing",
+      "nearest_troncon": "",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 20,
+      "historical_floods": [
+        {
+          "label": "Crue du 07/03/2007",
+          "height_m": 0.72,
+          "flow_m3s": 14.0
+        }
+      ],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Seine moyenne-Yonne-Loing active — monitored reaches include: Brenne, Marne de la Ferté à Meaux, Grand Morin aval, Marne de Condé à Charenton, Seine yvelinoise, Seine euroise.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    },
+    "guerledan": {
+      "dam_id": "guerledan",
+      "vigicrues_linked": true,
+      "link_method": "station_api",
+      "matched_station": "J540212001",
+      "station_label": "Plélauff [Bon-Repos]",
+      "spc_id": "8",
+      "spc_name": "Vilaine-Côtiers Bretons",
+      "nearest_troncon": "Blavet",
+      "level_num": 1,
+      "level": {
+        "code": "GREEN",
+        "fr": "Vert",
+        "en": "Green"
+      },
+      "spc_troncons_count": 15,
+      "historical_floods": [
+        {
+          "label": "Crue du 07/02/2014",
+          "height_m": 2.33,
+          "flow_m3s": null
+        },
+        {
+          "label": "Crue du 28/02/2010 - tempête Xynthia",
+          "height_m": 2.23,
+          "flow_m3s": null
+        },
+        {
+          "label": "Crue du 19/02/2026",
+          "height_m": 2.13,
+          "flow_m3s": null
+        }
+      ],
+      "bulletin_issued": "",
+      "bulletin_excerpt": "Vigicrues SPC Vilaine-Côtiers Bretons active — monitored reaches include: Morlaix, Meu, Ille, Seiche, Leguer - Guindy - Jaudy, Trieux - Leff - Gouët.",
+      "bulletin_safe": true,
+      "bulletin_ok": true
+    }
+  }
+}
