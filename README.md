@@ -57,7 +57,7 @@ Causal 192-hour rolling `log1p`-Ridge pairwise station consistency + 48-hour med
 
 - **Strict Live vs Sandbox separation:** Real telemetry is stored with `is_simulation=0`. All 4 interactive stress tests (`frozen_sensor`, `unit_clock_fault`, `prompt_injection_bulletin`, `flood_plus_blackout`) execute with `is_simulation=1` and never pollute live sensor checks or sealed scoreboards.
 - **Explicit error boundaries:** Missing API keys, timeouts, over-budget calls, invalid base64 audio, and backward forecast timestamps fail loudly with machine-readable error codes. Known gap: a negative discharge value is dropped as `NaN` during ingestion without an error.
-- **Storage & Observability:** Dual-mode SQLite (zero-config local/CI) + ClickHouse Cloud (`sql/clickhouse_schema.sql`) and Langfuse v5 trace IDs. With `AMONT_STORAGE=clickhouse` the API reads the worker's data from ClickHouse into a local cache (`cloud_sync.py`, refreshed every 5 minutes) and `/api/health` reports `data_source`, `store_empty` and any `refresh_error`; with default settings it reads local SQLite.
+- **Storage & Observability:** Dual-mode SQLite (zero-config local/CI) + ClickHouse Cloud (`sql/clickhouse_schema.sql`) and Langfuse v5 trace IDs. With `AMONT_STORAGE=clickhouse` the API reads the worker's data from ClickHouse into a local cache (`cloud_sync.py`, refreshed every 5 minutes) and `/api/health` reports `data_source`, `store_empty` and any `refresh_error`; with default settings it reads local SQLite. ⚠️ This ClickHouse read path is tested with a fake adapter only; a real ClickHouse Cloud instance has not been contacted yet.
 
 ---
 
