@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS amont_watch.meteo_hourly (
 PARTITION BY toYYYYMM(ts)
 ORDER BY (dam_id, ts, is_forecast);
 
--- Cryptographically forward-sealed forecasts (hashed BEFORE target_time occurs)
+-- SHA-256 sealed forecasts. Only rows with provenance = 'prospective' were sealed before target_time;
+-- a local clock cannot prove that to an outside reader, publish the ledger digest in a dated public commit.
 CREATE TABLE IF NOT EXISTS amont_watch.forecasts_sealed (
     seal_id         String,                 -- SHA-256 of canonical forecast payload
     dam_id          LowCardinality(String),
@@ -58,10 +59,17 @@ CREATE TABLE IF NOT EXISTS amont_watch.forecasts_sealed (
     meteo_is_live   UInt8 DEFAULT 1,        -- 1 = true NWP forecast, 0 = historical replay
     compute_ms      Float64,
     payload_json    String,                 -- exact canonical JSON hashed into seal_id
+    sealed_at       DateTime('UTC') DEFAULT toDateTime(0, 'UTC'),   -- writer UTC clock at sealing (in the hashed payload since v2)
+    provenance      LowCardinality(String) DEFAULT '',              -- 'prospective' | 'retrospective' | '' (legacy)
     created_at      DateTime('UTC') DEFAULT now('UTC')
 ) ENGINE = MergeTree()
 PARTITION BY toYYYYMM(issued_at)
 ORDER BY (dam_id, arm, issued_at, horizon_h);
+
+-- Seal provenance (schema amont-seal-v2): 'prospective' = sealed before its target, 'retrospective' = replay,
+-- '' = legacy row without provenance (never counted as forward). Tables created before v2 get the columns here.
+ALTER TABLE amont_watch.forecasts_sealed ADD COLUMN IF NOT EXISTS sealed_at DateTime('UTC') DEFAULT toDateTime(0, 'UTC');
+ALTER TABLE amont_watch.forecasts_sealed ADD COLUMN IF NOT EXISTS provenance LowCardinality(String) DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS amont_watch.sensor_checks (
     check_id        String,

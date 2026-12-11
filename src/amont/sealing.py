@@ -1,9 +1,14 @@
 """Cryptographic SHA-256 forward-sealing ledger for tamper-evident forecasts.
 
-Guarantees that a forecast payload was sealed BEFORE target_time occurred:
-- Canonical JSON serialization (`sort_keys=True`, compact separators, rounded floats to 4 decimals).
-- `seal_id = sha256(canonical_json)`.
-- Independent offline verification (`verify_seal`) detects any 1-bit post-hoc edit.
+What a seal proves, and what it does not:
+- The hash proves the content did not change after sealing (`verify_seal` detects any 1-bit edit).
+- `issued_at < target_time` is a check on the declared payload only.
+- Schema `amont-seal-v2` also hashes `sealed_at` (the writer's UTC clock) and `provenance`:
+  `prospective` (sealed strictly before its target, enforced at seal time) or
+  `retrospective` (frozen-dataset replay, made after its target, never counted as forward).
+- A local clock cannot prove "before" to an outside reader. Only an external timestamp can
+  (see `ledger_digest` in `store.py`, meant to be published in a dated public commit).
+- Payloads without `provenance` (schema v1, legacy) stay verifiable and are never counted as forward.
 """
 from __future__ import annotations
 
@@ -28,9 +33,11 @@ def canonicalize_forecast(
     q10_conformal: float,
     q90_conformal: float,
     meteo_is_live: bool,
+    sealed_at: str | None = None,
+    provenance: str | None = None,
 ) -> str:
     payload = {
-        "schema": "amont-seal-v1",
+        "schema": "amont-seal-v2" if provenance else "amont-seal-v1",
         "dam_id": dam_id,
         "code_station": code_station,
         "arm": arm,
@@ -45,15 +52,46 @@ def canonicalize_forecast(
         "q90_conformal": round(float(q90_conformal), 4),
         "meteo_is_live": bool(meteo_is_live),
     }
+    if provenance:
+        payload["sealed_at"] = sealed_at
+        payload["provenance"] = provenance
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+PROVENANCES = ("prospective", "retrospective")
+
+
+def _parse_utc(value: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def utc_now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def seal_forecast(**kwargs: Any) -> tuple[str, str]:
-    """Return `(seal_id_sha256, canonical_payload_json)` after checking issued_at < target_time."""
-    issued = dt.datetime.fromisoformat(kwargs["issued_at"].replace("Z", "+00:00"))
-    target = dt.datetime.fromisoformat(kwargs["target_time"].replace("Z", "+00:00"))
+    """Return `(seal_id_sha256, canonical_payload_json)`.
+
+    Always checks issued_at < target_time. With `provenance="prospective"` it also requires
+    `sealed_at < target_time` (defaults to the UTC clock now): a seal made after its target is refused.
+    With `provenance="retrospective"` the seal is accepted but labelled as a replay.
+    """
+    issued = _parse_utc(kwargs["issued_at"])
+    target = _parse_utc(kwargs["target_time"])
     if target <= issued:
         raise ValueError(f"Temporal leak rejected: target_time ({target}) <= issued_at ({issued})")
+    prov = kwargs.get("provenance")
+    if prov is not None:
+        if prov not in PROVENANCES:
+            raise ValueError(f"Unknown provenance {prov!r}; allowed={PROVENANCES}")
+        if not kwargs.get("sealed_at"):
+            kwargs["sealed_at"] = utc_now_iso()
+        sealed = _parse_utc(kwargs["sealed_at"])
+        if prov == "prospective" and sealed >= target:
+            raise ValueError(
+                f"Prospective seal rejected: sealed_at ({sealed}) is not before target_time ({target}); "
+                "label it provenance='retrospective' if it replays past data"
+            )
     canonical = canonicalize_forecast(**kwargs)
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return digest, canonical
@@ -68,6 +106,13 @@ def verify_seal(seal_id: str, payload_json: str) -> dict[str, Any]:
         issued = dt.datetime.fromisoformat(parsed["issued_at"].replace("Z", "+00:00"))
         target = dt.datetime.fromisoformat(parsed["target_time"].replace("Z", "+00:00"))
         forward_ok = target > issued
+        provenance = parsed.get("provenance")
+        sealed_raw = parsed.get("sealed_at")
+        prospective = bool(
+            provenance == "prospective"
+            and sealed_raw
+            and dt.datetime.fromisoformat(sealed_raw.replace("Z", "+00:00")) < target
+        )
     except Exception as exc:  # noqa: BLE001
         return {
             "valid": False,
@@ -79,6 +124,9 @@ def verify_seal(seal_id: str, payload_json: str) -> dict[str, Any]:
         "valid": bool(hash_ok and forward_ok),
         "hash_match": hash_ok,
         "forward_order_ok": forward_ok,
+        "provenance": provenance or "legacy",
+        "sealed_at": sealed_raw,
+        "prospective": prospective,
         "seal_id": seal_id,
         "recomputed_sha256": recomputed,
         "issued_at": parsed["issued_at"],

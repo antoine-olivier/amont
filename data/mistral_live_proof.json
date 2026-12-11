@@ -15,14 +15,14 @@
   "large4_genissiat_brief": {
     "ok": true,
     "model": "mistral-large-4-0",
-    "latency_ms": 4176,
-    "trace_id": "local-4cd12c253d0a4a16",
-    "estimated_cost_eur": 0.002255,
+    "latency_ms": 7522,
+    "trace_id": "local-30d5d0cb124a45ab",
+    "estimated_cost_eur": 0.002559,
     "error_code": "",
     "error_detail": "",
-    "brief": "",
+    "brief": "Sensor check for Génissiat (V126402401) at 2026-12-06T11:14:59Z reports HEALTHY status with no threshold exceedances. The 1-hour forecast (target 11:00Z) shows q10–q90 ranges of 126.74–229.26 m³/s (PERSIST), 161.87–193.57 m³/s (T_FULL), and 162.11–194.51 m³/s (T_UNI). The 6-hour forecast (target 16:00Z) indicates wider uncertainty with q10–q90 spans of 52.44–303.56 m³/s (PERSIST), 145.55–408.64 m³/s (T_FULL), and 143.33–427.91 m³/s (T_UNI). All forecasts are sealed with live meteorological inputs.",
     "prompt_tokens": 1421,
-    "completion_tokens": 600
+    "completion_tokens": 745
   },
   "moderation_poisoned": {
     "safe": false,
@@ -51,5 +51,6 @@
       "flagged_categories": []
     }
   },
-  "total_estimated_cost_eur": 0.002255
+  "total_estimated_cost_eur": 0.002255,
+  "large4_rerun_utc": "2026-12-11T16:04:18.420229+00:00"
 }

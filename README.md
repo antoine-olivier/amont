@@ -11,7 +11,7 @@
 Most time-series and LLM demos benchmark on static, pre-training datasets with cherry-picked examples. Amont solves two concrete engineering problems at once:
 
 1. **Concrete public watch on critical French dams:** hourly telemetry from **Hub'Eau** (French national hydrometry), hourly precipitation/snowfall/temperature forecasts from **Open-Meteo**, live vigilance and historical floods from **Vigicrues** (dated snapshot: `10/10` dams linked, `7` SPC bulletins, `337` river reaches; dam excerpts are generated reach lists with no bulletin issue time), and official **EP Loire** regulatory thresholds extracted verbatim by **Mistral OCR 4.1**.
-2. **Tamper-evident evaluation:** every hour, Amont forecasts `+1 h` to `+12 h` across 5 arms (`PERSIST`, `T_UNI`, `T_MULTI`, `T_METEO`, `T_FULL`), computes a canonical **SHA-256 seal** at issue time, and scores realizations once they arrive. `target_time > issued_at` is checked on the declared payload, so a seal proves the content did not change, not when it was created. Seals made by `seed-p2` replay the frozen dataset after the fact and are **retrospective**. Only the live worker produces forward seals, and its first horizon is already elapsed when the seal is written.
+2. **Tamper-evident evaluation:** every hour, Amont forecasts `+1 h` to `+12 h` across 5 arms (`PERSIST`, `T_UNI`, `T_MULTI`, `T_METEO`, `T_FULL`), computes a canonical **SHA-256 seal** at issue time, and scores realizations once they arrive. `target_time > issued_at` is checked on the declared payload, so a seal proves the content did not change, not when it was created. Each seal carries a `provenance` inside the hashed payload (schema `amont-seal-v2`): **`prospective`** (sealed strictly before its target, refused otherwise) or **`retrospective`** (replay of the frozen dataset, made after its target). Seals made by `seed-p2` are retrospective. The live worker seals only horizons still in the future (the hour already running is dropped). The scoreboard counts only prospective seals as forward and shows replays separately. A local clock cannot prove "before" to an outside reader: the scoreboard exposes a `ledger_digest` meant to be published in a dated public commit, and that external timestamp is not published yet.
 
 ---
 
@@ -19,8 +19,8 @@ Most time-series and LLM demos benchmark on static, pre-training datasets with c
 
 | Pillar | Mistral Model | Role in Amont | Measured Proof |
 |---|---|---|---|
-| **1. Forecasting** | `mistralai/Timestral-123M` (open-weight, CPU) | 12-hour probabilistic inflow/discharge forecasts (`q10–q90`) with Issue #7 constant-covariate guard + recent-swing interval widening (the online conformal update is not yet wired into the worker) | `130.9 ms/dam` author probe on 4 CPU threads; an independent replay of the four model calls measured `459 ms` per dam-origin on another CPU; 10/10 dams beat persistence in the retrospective backtest |
-| **2. Shift Analyst** | `mistral-large-4-0` (`reasoning_effort="low"`) / `mistral-small-2603` | On-demand bilingual EN/FR read-only shift brief with Langfuse trace ID & per-process monthly EUR spend guard | `4,176 ms`, 600 completion tokens. ⚠️ The shipped proof record has an empty brief and a local trace ID; re-run pending. `0.0023 EUR` is an estimate from token usage |
+| **1. Forecasting** | `mistralai/Timestral-123M` (open-weight, CPU) | 12-hour probabilistic inflow/discharge forecasts (`q10–q90`) with Issue #7 constant-covariate guard + recent-swing interval widening plus an online conformal update (`conformal_online.py`: each hour the worker replays the realized prospective seals of the last 14 days, per dam and arm; no coverage result is claimed from it yet) | `130.9 ms/dam` author probe on 4 CPU threads; an independent replay of the four model calls measured `459 ms` per dam-origin on another CPU; 10/10 dams beat persistence in the retrospective backtest |
+| **2. Shift Analyst** | `mistral-large-4-0` (`reasoning_effort="low"`) / `mistral-small-2603` | On-demand bilingual EN/FR read-only shift brief with Langfuse trace ID & per-process monthly EUR spend guard | First proof (`4,176 ms`, 600 completion tokens) had an empty brief: the budget went to hidden reasoning. Re-run with a raised token budget (4x the first run): non-empty English brief, `7,522 ms`, 745 completion tokens, local trace ID (Langfuse trace and French brief not shown yet). `0.0023 EUR` is an estimate from token usage |
 | **3. Regulations OCR** | `mistral-ocr-4-1` | Extracts official EP Loire water-regulation thresholds (`350` / `1,000 m³/s`, `324 / 324.5 / 325 m NGF`) verbatim from public PDFs | `3/3` official PDFs live-verified (`1,649–2,402 ms`/doc) |
 | **4. Voice Handover** | `voxtral-mini-transcribe-3` | Hands-free field shift notes with `context_bias` on French dam/station proper nouns (`Génissiat`, `Serre-Ponçon`, `Surjoux`) | `3,260 ms`; 4/4 keyword checks on one synthesized English handover (a spoken number may come back as digits) |
 | **5. Safety Guard** | `mistral-moderation-2603` + deterministic layer | Screens untrusted Vigicrues bulletins & voice notes against prompt injection and SCADA override attempts | `jailbreaking` flagged on 1/1 poisoned fixture, 0/1 benign fixture flagged (two fixtures, not an error rate) |
@@ -57,9 +57,13 @@ Causal 192-hour rolling `log1p`-Ridge pairwise station consistency + 48-hour med
 
 - **Strict Live vs Sandbox separation:** Real telemetry is stored with `is_simulation=0`. All 4 interactive stress tests (`frozen_sensor`, `unit_clock_fault`, `prompt_injection_bulletin`, `flood_plus_blackout`) execute with `is_simulation=1` and never pollute live sensor checks or sealed scoreboards.
 - **Explicit error boundaries:** Missing API keys, timeouts, over-budget calls, invalid base64 audio, and backward forecast timestamps fail loudly with machine-readable error codes. Known gap: a negative discharge value is dropped as `NaN` during ingestion without an error.
-- **Storage & Observability:** Dual-mode SQLite (zero-config local/CI) + ClickHouse Cloud (`sql/clickhouse_schema.sql`) and Langfuse v5 trace IDs. With default settings the API reads SQLite; sharing the worker's ClickHouse store with the dashboard is not yet wired.
+- **Storage & Observability:** Dual-mode SQLite (zero-config local/CI) + ClickHouse Cloud (`sql/clickhouse_schema.sql`) and Langfuse v5 trace IDs. With `AMONT_STORAGE=clickhouse` the API reads the worker's data from ClickHouse into a local cache (`cloud_sync.py`, refreshed every 5 minutes) and `/api/health` reports `data_source`, `store_empty` and any `refresh_error`; with default settings it reads local SQLite.
 
 ---
+
+## API access control
+
+Read routes are public. Set `AMONT_API_TOKEN` and every `POST` route (`/api/log`, `/api/mistral/*`) requires it (`Authorization: Bearer <token>` or `X-Amont-Token`); without it the stress test stays offline (no paid moderation call). `/api/mistral/ocr` only fetches `https` documents from `AMONT_OCR_ALLOWED_HOSTS` (default `www.eptb-loire.fr`). The token is opt-in so local runs and CI need no secret; `deploy/gcp/deploy_gcp_worker.ps1` creates it in Secret Manager for the cloud service.
 
 ## Quickstart (Cross-Platform)
 
@@ -70,10 +74,12 @@ python -m venv .venv
 # Windows PS:  .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 
-# 2. Run full invariant, hostile API, and Vigicrues test suite (14 tests)
+# 2. Run full invariant, hostile API, Vigicrues, read-only guard, seal-provenance and cloud-read test suite (61 tests)
 pytest -q
 
-# 3. Seed local SQLite database from verified Hub'Eau + Open-Meteo dataset (360 baseline seals; use seed-p2-timestral for 1,800 Timestral-123M seals)
+# 3. Seed local SQLite database from the frozen Hub'Eau + Open-Meteo dataset. All seals are retrospective:
+#    seed-p2 = 360 persistence seals (10 dams x 3 origins x 12 horizons);
+#    seed-p2-timestral = 1,800 seals (the same 360 plus 1,440 Timestral-123M seals, 4 model arms)
 python -m amont.worker seed-p2
 
 # 4. Run cold-start runtime probe (starts server, checks 10 dams, SHA-256 seal, stress tests, OCR & Vigicrues)

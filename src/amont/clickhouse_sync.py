@@ -125,10 +125,40 @@ class ClickHouseAdapter:
                 "meteo_is_live": 1 if it.get("meteo_is_live", True) else 0,
                 "compute_ms": float(it.get("compute_ms", 0.0)),
                 "payload_json": it["payload_json"],
+                "sealed_at": (it.get("sealed_at") or "1970-01-01T00:00:00Z").replace("T", " ").replace("Z", ""),
+                "provenance": it.get("provenance") or "",
             }
             for it in items
         ]
         return self._raw_insert_ndjson("forecasts_sealed", recs)
+
+    # ---- read side (used by the API cache and by the worker to rebuild its history) ----
+    def fetch_observations(self, since: str) -> list[tuple[Any, ...]]:
+        res = self.client.query(
+            f"SELECT dam_id, code_station, role, grandeur, toString(ts), value "
+            f"FROM {self.db}.observations_hourly FINAL WHERE ts >= toDateTime(%(since)s, 'UTC')",
+            parameters={"since": since},
+        )
+        return [tuple(r) for r in res.result_rows]
+
+    def fetch_sealed(self, since_created: str) -> list[dict[str, Any]]:
+        res = self.client.query(
+            f"SELECT seal_id, dam_id, code_station, arm, model_id, toString(issued_at) AS issued_at, "
+            f"toString(target_time) AS target_time, horizon_h, q10, q50, q90, q10_conformal, q90_conformal, "
+            f"meteo_is_live, compute_ms, payload_json, toString(created_at) AS created_at, "
+            f"if(provenance = '', '', toString(sealed_at)) AS sealed_at, provenance "
+            f"FROM {self.db}.forecasts_sealed WHERE created_at >= toDateTime(%(since)s, 'UTC')",
+            parameters={"since": since_created},
+        )
+        return [dict(zip(res.column_names, r)) for r in res.result_rows]
+
+    def fetch_live_sensor_checks(self, limit: int = 200) -> list[dict[str, Any]]:
+        res = self.client.query(
+            f"SELECT check_id, dam_id, code_station, toString(checked_at) AS checked_at, status, reason_code, "
+            f"evidence_json, trace_id FROM {self.db}.sensor_checks WHERE is_simulation = 0 "
+            f"ORDER BY checked_at DESC LIMIT {int(limit)}"
+        )
+        return [dict(zip(res.column_names, r)) for r in res.result_rows]
 
     def record_sensor_check(self, rec: dict[str, Any]) -> int:
         return self._raw_insert_ndjson("sensor_checks", [rec])

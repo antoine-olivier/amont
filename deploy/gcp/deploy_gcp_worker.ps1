@@ -72,6 +72,17 @@ foreach ($k in $SecretNames) {
     if (-not $?) { exit 1 }
 }
 
+# API token: POST routes (/api/log, /api/mistral/*) refuse calls without it. Created once, never printed.
+gcloud secrets describe amont-api-token 2>$null | Out-Null
+if (-not $?) {
+    gcloud secrets create amont-api-token --replication-policy="automatic"
+    if (-not $?) { exit 1 }
+    $TokenBytes = New-Object byte[] 32
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($TokenBytes)
+    [Convert]::ToBase64String($TokenBytes) | gcloud secrets versions add amont-api-token --data-file=- | Out-Null
+    if (-not $?) { exit 1 }
+}
+
 $ImageUri = "$Region-docker.pkg.dev/$ProjectId/$RepoName/amont:latest"
 Write-Host "4/5 Building image remotely via Cloud Build -> $ImageUri..."
 gcloud builds submit $AppDir --tag $ImageUri
@@ -97,7 +108,8 @@ gcloud run deploy $ApiName `
     --cpu 1 --memory 1Gi --min-instances 0 --max-instances 2 `
     --command "uvicorn" --args "amont.api:app,--host,0.0.0.0,--port,8080" `
     --set-env-vars $SetEnv `
-    --set-secrets $SetSecrets
+    --set-secrets "$SetSecrets,AMONT_API_TOKEN=amont-api-token:latest"
+# --allow-unauthenticated only exposes the read-only dashboard and GET routes: every POST needs AMONT_API_TOKEN.
 if (-not $?) { exit 1 }
 
 Write-Host "DONE. Run one immediate test execution with:"

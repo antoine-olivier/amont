@@ -65,8 +65,14 @@ class DamForecaster:
         horizon: int = 12,
         conformal_state: ConformalState | None = None,
         baseline_only: bool = False,
+        conformal_states: dict[str, ConformalState] | None = None,
     ) -> dict[str, dict[str, Any]]:
-        """Forecast `horizon` steps ahead across arms, returning raw & conformal q10/q50/q90."""
+        """Forecast `horizon` steps ahead across arms, returning raw & conformal q10/q50/q90.
+
+        `conformal_states` maps an arm name to its own online state (see `conformal_online.py`);
+        `conformal_state` is the fallback for arms without one.
+        """
+        states = conformal_states or {}
         y = np.asarray(target_ctx, dtype=np.float32)
         fin = y[np.isfinite(y)]
         if len(fin) == 0:
@@ -92,14 +98,15 @@ class DamForecaster:
         cov_arg = cov_clean[None, :, :] if cov_clean is not None else None
         ctx_uni = y[None, None, :]
 
-        def _pack(fc: Any, ms: float) -> dict[str, Any]:
+        def _pack(fc: Any, ms: float, arm: str) -> dict[str, Any]:
+            arm_state = states.get(arm, conformal_state)
             q10_a = fc.quantile(0.1)[0, 0].detach().cpu().numpy()
             q50_a = fc.median[0, 0].detach().cpu().numpy()
             q90_a = fc.quantile(0.9)[0, 0].detach().cpu().numpy()
             steps = []
             for h in range(horizon):
                 q10_c, q90_c, _ = calibrate_interval(
-                    float(q10_a[h]), float(q50_a[h]), float(q90_a[h]), recent_flows=y, state=conformal_state
+                    float(q10_a[h]), float(q50_a[h]), float(q90_a[h]), recent_flows=y, state=arm_state
                 )
                 steps.append({
                     "horizon_h": h + 1,
@@ -113,21 +120,21 @@ class DamForecaster:
 
         t0 = time.perf_counter()
         fc_uni = model.forecast(ctx_uni, prediction_length=horizon, symmetric_averaging=False, clip_nonnegative=True)
-        out["T_UNI"] = _pack(fc_uni, (time.perf_counter() - t0) * 1000.0)
+        out["T_UNI"] = _pack(fc_uni, (time.perf_counter() - t0) * 1000.0, "T_UNI")
 
         t0 = time.perf_counter()
         fc_m = model.forecast(ctx_uni, prediction_length=horizon, known_covariates=cov_arg, symmetric_averaging=False, clip_nonnegative=True)
-        out["T_METEO"] = _pack(fc_m, (time.perf_counter() - t0) * 1000.0)
+        out["T_METEO"] = _pack(fc_m, (time.perf_counter() - t0) * 1000.0, "T_METEO")
 
         valid_aux = [np.asarray(a, dtype=np.float32) for a in (aux_ctxs or []) if len(a) == ctx_len and np.isfinite(a).any()]
         if valid_aux:
             multi = np.stack([y] + valid_aux, axis=0)[None, :, :]
             t0 = time.perf_counter()
             fc_mv = model.forecast(multi, prediction_length=horizon, symmetric_averaging=False, clip_nonnegative=True)
-            out["T_MULTI"] = _pack(fc_mv, (time.perf_counter() - t0) * 1000.0)
+            out["T_MULTI"] = _pack(fc_mv, (time.perf_counter() - t0) * 1000.0, "T_MULTI")
 
             t0 = time.perf_counter()
             fc_full = model.forecast(multi, prediction_length=horizon, known_covariates=cov_arg, symmetric_averaging=False, clip_nonnegative=True)
-            out["T_FULL"] = _pack(fc_full, (time.perf_counter() - t0) * 1000.0)
+            out["T_FULL"] = _pack(fc_full, (time.perf_counter() - t0) * 1000.0, "T_FULL")
 
         return out

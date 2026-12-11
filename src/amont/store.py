@@ -31,6 +31,7 @@ INNER JOIN amont_watch.observations_hourly AS obs
    AND obs.grandeur = 'Q'
    AND obs.ts = f.target_time
 WHERE obs.value IS NOT NULL
+  AND f.provenance = 'prospective'  -- forward score only: replays are not counted
 GROUP BY arm, band
 ORDER BY band, arm;""",
     "dam_latest_series": """SELECT code_station, role, grandeur, ts, value
@@ -115,7 +116,9 @@ class AmontStore:
                     meteo_is_live INTEGER NOT NULL DEFAULT 1,
                     compute_ms REAL NOT NULL DEFAULT 0.0,
                     payload_json TEXT NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    sealed_at TEXT,
+                    provenance TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_fc_dam_arm ON forecasts_sealed(dam_id, arm, issued_at);
                 CREATE TABLE IF NOT EXISTS sensor_checks (
@@ -142,6 +145,11 @@ class AmontStore:
                 );
                 """
             )
+            # Migration for databases created before schema amont-seal-v2 (CREATE IF NOT EXISTS keeps old columns).
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(forecasts_sealed)")}
+            for col in ("sealed_at", "provenance"):
+                if col not in cols:
+                    conn.execute(f"ALTER TABLE forecasts_sealed ADD COLUMN {col} TEXT")
 
     def upsert_dams(self, dams: list[dict[str, Any]]) -> int:
         now = dt.datetime.now(dt.timezone.utc).isoformat()
@@ -212,16 +220,30 @@ class AmontStore:
             self.ch.upsert_meteo(rows)
         return len(rows)
 
-    def insert_sealed_forecasts(self, items: list[dict[str, Any]]) -> int:
+    def insert_sealed_forecasts(self, items: list[dict[str, Any]], *, trusted_replay: bool = False) -> int:
+        """Insert sealed forecasts. A `prospective` item whose target is not after the wall clock is refused.
+
+        `trusted_replay=True` is for copying seals the worker already vetted (ClickHouse -> local cache).
+        """
         if not items:
             return 0
-        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        now_dt = dt.datetime.now(dt.timezone.utc)
+        now = now_dt.isoformat()
+        if not trusted_replay:
+            for it in items:
+                if it.get("provenance") == "prospective":
+                    target = dt.datetime.fromisoformat(it["target_time"].replace("Z", "+00:00"))
+                    if target <= now_dt:
+                        raise ValueError(
+                            f"Prospective seal rejected: target_time {it['target_time']} is not after the UTC clock {now}"
+                        )
         with self._connect() as conn:
             conn.executemany(
                 """INSERT OR IGNORE INTO forecasts_sealed
                 (seal_id, dam_id, code_station, arm, model_id, issued_at, target_time, horizon_h,
-                 q10, q50, q90, q10_conformal, q90_conformal, meteo_is_live, compute_ms, payload_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                 q10, q50, q90, q10_conformal, q90_conformal, meteo_is_live, compute_ms, payload_json, created_at,
+                 sealed_at, provenance)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [
                     (
                         it["seal_id"], it["dam_id"], it["code_station"], it["arm"], it["model_id"],
@@ -230,6 +252,7 @@ class AmontStore:
                         float(it["q10_conformal"]), float(it["q90_conformal"]),
                         1 if it.get("meteo_is_live", True) else 0,
                         float(it.get("compute_ms", 0.0)), it["payload_json"], now,
+                        it.get("sealed_at"), it.get("provenance"),
                     )
                     for it in items
                 ],
@@ -374,11 +397,7 @@ class AmontStore:
             })
         return entry
 
-    def get_proof_scoreboard(self) -> dict[str, Any]:
-        """Compute live scored metrics on all sealed forecasts whose target_time has realized observations."""
-        with self._connect() as conn:
-            rows = conn.execute(
-                """SELECT
+    _DUEL_SQL = """SELECT
                     f.arm AS arm,
                     CASE WHEN f.horizon_h <= 6 THEN '1-6h' ELSE '7-12h' END AS band,
                     COUNT(*) AS n_scored,
@@ -391,29 +410,73 @@ class AmontStore:
                    AND o.code_station = f.code_station
                    AND o.grandeur = 'Q'
                    AND o.ts = f.target_time
-                WHERE o.value IS NOT NULL
+                WHERE o.value IS NOT NULL AND {cond}
                 GROUP BY f.arm, band
                 ORDER BY band, f.arm"""
-            ).fetchall()
+
+    @staticmethod
+    def _duel_rows(rows: Any) -> list[dict[str, Any]]:
+        return [
+            {
+                "arm": r["arm"],
+                "band": r["band"],
+                "n_scored": int(r["n_scored"]),
+                "mae_m3s": round(float(r["mae_m3s"]), 3),
+                "cov_raw_pct": round(float(r["cov_raw_pct"]), 1),
+                "cov_conformal_pct": round(float(r["cov_conformal_pct"]), 1),
+            }
+            for r in rows
+        ]
+
+    def get_proof_scoreboard(self) -> dict[str, Any]:
+        """Score sealed forecasts whose target has a realized observation, split by provenance.
+
+        `scored_duel` counts ONLY prospective seals (sealed before their target). Replays of the frozen
+        dataset and legacy seals without provenance go to `retrospective_duel`, never to the forward score.
+        """
+        fwd = "f.provenance = 'prospective'"
+        with self._connect() as conn:
+            prospective = conn.execute(self._DUEL_SQL.format(cond=fwd)).fetchall()
+            retro = conn.execute(self._DUEL_SQL.format(cond=f"(f.provenance IS NULL OR f.provenance != 'prospective')")).fetchall()
             recent_seals = conn.execute(
-                """SELECT seal_id, dam_id, code_station, arm, model_id, issued_at, target_time, horizon_h, q10, q50, q90, meteo_is_live
+                """SELECT seal_id, dam_id, code_station, arm, model_id, issued_at, target_time, horizon_h, q10, q50, q90,
+                          meteo_is_live, COALESCE(provenance, 'legacy') AS provenance, sealed_at
                 FROM forecasts_sealed ORDER BY created_at DESC LIMIT 25"""
             ).fetchall()
-            totals = conn.execute("SELECT COUNT(*) AS n_seals FROM forecasts_sealed").fetchone()
+            counts = conn.execute(
+                """SELECT COUNT(*) AS n,
+                          COALESCE(SUM(CASE WHEN provenance = 'prospective' THEN 1 ELSE 0 END), 0) AS n_pro,
+                          COALESCE(SUM(CASE WHEN provenance = 'retrospective' THEN 1 ELSE 0 END), 0) AS n_retro
+                FROM forecasts_sealed"""
+            ).fetchone()
 
+        n_total = int(counts["n"]) if counts else 0
+        n_pro = int(counts["n_pro"]) if counts else 0
+        n_retro = int(counts["n_retro"]) if counts else 0
         return {
-            "total_sealed_forecasts": int(totals["n_seals"]) if totals else 0,
-            "scored_duel": [
-                {
-                    "arm": r["arm"],
-                    "band": r["band"],
-                    "n_scored": int(r["n_scored"]),
-                    "mae_m3s": round(float(r["mae_m3s"]), 3),
-                    "cov_raw_pct": round(float(r["cov_raw_pct"]), 1),
-                    "cov_conformal_pct": round(float(r["cov_conformal_pct"]), 1),
-                }
-                for r in rows
-            ],
+            "total_sealed_forecasts": n_total,
+            "prospective_seals": n_pro,
+            "retrospective_seals": n_retro,
+            "legacy_seals": n_total - n_pro - n_retro,
+            "scored_duel": self._duel_rows(prospective),
+            "retrospective_duel": self._duel_rows(retro),
+            "scoreboard_note": (
+                "scored_duel counts only seals created before their target (provenance=prospective). "
+                "retrospective_duel replays past data and is not a forward test. "
+                "The local clock cannot prove 'before' to an outside reader: publish ledger_digest in a dated public commit."
+            ),
+            "ledger_digest": self.ledger_digest(),
             "recent_seals": [dict(r) for r in recent_seals],
             "audit_sql": AUDIT_SQL_TEMPLATES["sealed_duel"],
         }
+
+    def ledger_digest(self) -> dict[str, Any]:
+        """SHA-256 over the sorted ids of all prospective seals: publish it in a dated public commit to anchor them."""
+        import hashlib
+
+        with self._connect() as conn:
+            ids = [r["seal_id"] for r in conn.execute(
+                "SELECT seal_id FROM forecasts_sealed WHERE provenance = 'prospective' ORDER BY seal_id"
+            )]
+        digest = hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()
+        return {"scope": "prospective", "n_seals": len(ids), "sha256": digest}

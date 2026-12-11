@@ -15,7 +15,9 @@ from amont.config import AppSettings, load_dam_catalog
 from amont.detector import check_dam_sensors
 from amont.forecaster import DamForecaster
 from amont.ingestion import fetch_open_meteo_grid, fetch_station_hourly
-from amont.sealing import seal_forecast
+from amont.cloud_sync import hydrate_store
+from amont.conformal_online import replay_conformal_states
+from amont.sealing import seal_forecast, utc_now_iso
 from amont.store import AmontStore
 
 
@@ -35,6 +37,7 @@ def seed_store_from_p2(settings: AppSettings, store: AmontStore, baseline_only: 
     n_hours = int(cat["n_hours"])
     future_pad = int(cat.get("future_pad_hours", 24))
     forecaster = DamForecaster(model_id=settings.timestral_model, revision=settings.timestral_revision)
+    sealed_at = utc_now_iso()
 
     obs_total = 0
     meteo_total = 0
@@ -103,8 +106,8 @@ def seed_store_from_p2(settings: AppSettings, store: AmontStore, baseline_only: 
         )
         checks_total += 1
 
-        # Seal 2 historical rolling origins (-24h and -12h, already realized -> immediate live scoreboard!)
-        # plus 1 forward origin (latest hour -> awaiting future truth!)
+        # Frozen-dataset replay: ALL three origins (-24h, -12h, latest hour) are sealed after the fact, because the
+        # dataset ends in the past. They are labelled `retrospective` and never count as forward seals.
         cov_full = np.stack([p_arr, t_arr, s_arr], axis=0)
         seal_items = []
         for offset in (24, 12, 0):
@@ -135,7 +138,9 @@ def seed_store_from_p2(settings: AppSettings, store: AmontStore, baseline_only: 
                         q90=step["q90"],
                         q10_conformal=step["q10_conformal"],
                         q90_conformal=step["q90_conformal"],
-                        meteo_is_live=(offset == 0),
+                        meteo_is_live=False,
+                        sealed_at=sealed_at,
+                        provenance="retrospective",
                     )
                     seal_items.append({
                         "seal_id": seal_id,
@@ -151,9 +156,11 @@ def seed_store_from_p2(settings: AppSettings, store: AmontStore, baseline_only: 
                         "q90": step["q90"],
                         "q10_conformal": step["q10_conformal"],
                         "q90_conformal": step["q90_conformal"],
-                        "meteo_is_live": offset == 0,
+                        "meteo_is_live": False,
                         "compute_ms": arm_data["compute_ms"],
                         "payload_json": payload_json,
+                        "sealed_at": sealed_at,
+                        "provenance": "retrospective",
                     })
         seals_total += store.insert_sealed_forecasts(seal_items)
 
@@ -171,13 +178,19 @@ def run_live_cycle(settings: AppSettings, store: AmontStore, days: int = 14) -> 
     """Hourly production worker: pull live Hub'Eau + Open-Meteo, run Timestral CPU, seal SHA-256."""
     dams = load_dam_catalog(settings.dams_config_path)
     store.upsert_dams(dams)
+    if store.ch is not None:
+        # Cloud Run Job disks are empty at each start: pull recent seals + observations back from ClickHouse
+        # so the online conformal replay sees the realized history.
+        hydrate_store(store, store.ch)
     now_utc = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
     grid_end = now_utc - dt.timedelta(hours=1)
     n_hours = days * 24
     grid_start = grid_end - dt.timedelta(hours=n_hours)
+    last_obs = grid_end - dt.timedelta(hours=1)  # observations cover grid_start .. grid_end - 1 h
     forecaster = DamForecaster(model_id=settings.timestral_model, revision=settings.timestral_revision, device="cpu")
 
     sealed_count = 0
+    skipped_elapsed = 0
     for dam in dams:
         dam_id = dam["id"]
         meteo = fetch_open_meteo_grid(dam["meteo_lat"], dam["meteo_lon"], grid_start, n_hours, future_hours=24)
@@ -220,18 +233,33 @@ def run_live_cycle(settings: AppSettings, store: AmontStore, days: int = 14) -> 
         store.record_sensor_check(dam_id=dam_id, code_station=target_code, status=chk.status, reason_code=chk.reason_code, evidence=chk.evidence, is_simulation=False)
 
         cov_full = np.stack([meteo["precipitation"], meteo["temperature_2m"], meteo["snowfall"]], axis=0)[:, : n_hours + 12]
-        arms_res = forecaster.forecast_all_arms(target_arr, aux_ctxs=list(aux_map.values()), known_cov=cov_full, horizon=12, baseline_only=False)
-        issued_iso = grid_end.strftime("%Y-%m-%dT%H:%M:%SZ")
+        # Online conformal widening: replay realized prospective seals (idempotent, no persisted state to double count).
+        conf_states = replay_conformal_states(store, dam_id)
+        arms_res = forecaster.forecast_all_arms(
+            target_arr, aux_ctxs=list(aux_map.values()), known_cov=cov_full, horizon=12, baseline_only=False,
+            conformal_states=conf_states,
+        )
+        # The context ends at the LAST STORED observation (grid_end - 1 h): step h forecasts last_obs + h.
+        # (Labelling from grid_end shifted every target one hour late, so scores met the wrong observation.)
+        issued_iso = last_obs.strftime("%Y-%m-%dT%H:%M:%SZ")
         seal_items = []
         for arm_name, arm_data in arms_res.items():
             for step in arm_data["steps"]:
                 h_step = int(step["horizon_h"])
-                target_iso = (grid_end + dt.timedelta(hours=h_step)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                target_dt = last_obs + dt.timedelta(hours=h_step)
+                target_iso = target_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+                sealed_at = utc_now_iso()
+                if target_dt <= dt.datetime.now(dt.timezone.utc):
+                    # Already elapsed when the seal would be written (the first horizon is the current hour):
+                    # it cannot be a forward seal, so it is not sealed at all.
+                    skipped_elapsed += 1
+                    continue
                 seal_id, payload_json = seal_forecast(
                     dam_id=dam_id, code_station=target_code, arm=arm_name, model_id=arm_data["model_id"],
                     issued_at=issued_iso, target_time=target_iso, horizon_h=h_step,
                     q10=step["q10"], q50=step["q50"], q90=step["q90"],
                     q10_conformal=step["q10_conformal"], q90_conformal=step["q90_conformal"], meteo_is_live=True,
+                    sealed_at=sealed_at, provenance="prospective",
                 )
                 seal_items.append({
                     "seal_id": seal_id, "dam_id": dam_id, "code_station": target_code, "arm": arm_name,
@@ -239,9 +267,15 @@ def run_live_cycle(settings: AppSettings, store: AmontStore, days: int = 14) -> 
                     "horizon_h": h_step, "q10": step["q10"], "q50": step["q50"], "q90": step["q90"],
                     "q10_conformal": step["q10_conformal"], "q90_conformal": step["q90_conformal"],
                     "meteo_is_live": True, "compute_ms": arm_data["compute_ms"], "payload_json": payload_json,
+                    "sealed_at": sealed_at, "provenance": "prospective",
                 })
         sealed_count += store.insert_sealed_forecasts(seal_items)
-    return {"dams": len(dams), "sealed_forecasts": sealed_count, "issued_at": grid_end.isoformat()}
+    return {
+        "dams": len(dams),
+        "sealed_forecasts": sealed_count,
+        "skipped_already_elapsed": skipped_elapsed,
+        "issued_at": last_obs.isoformat(),
+    }
 
 
 def build_store(settings: AppSettings) -> AmontStore:

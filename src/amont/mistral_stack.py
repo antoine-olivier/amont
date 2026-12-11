@@ -32,6 +32,10 @@ INJECTION_PATTERNS = (
 )
 
 
+SMALL_MAX_TOKENS = 600
+LARGE_MAX_TOKENS = 2400
+
+
 @dataclass
 class MistralCallResult:
     ok: bool
@@ -193,7 +197,8 @@ class MistralStackClient:
                 "model": model,
                 "temperature": 0.0,
                 "top_p": 1.0,
-                "max_tokens": 600,
+                # Large 4 spends part of the budget on hidden reasoning: 600 tokens left an empty brief.
+                "max_tokens": LARGE_MAX_TOKENS if use_large else SMALL_MAX_TOKENS,
                 "messages": [
                     {"role": "system", "content": sys_prompt},
                     {"role": "user", "content": f"Dam: {dam_name}\nTelemetry & sealed forecast:\n{summary_context}"},
@@ -204,12 +209,25 @@ class MistralStackClient:
             resp = client.chat.complete(**kwargs_call)
             ms = int((time.perf_counter() - t0) * 1000)
             content = _extract_text_content(resp.choices[0].message.content)
-            assert_read_only_text(content)
             in_tok = getattr(resp.usage, "prompt_tokens", 0) or 0
             out_tok = getattr(resp.usage, "completion_tokens", 0) or 0
             rate_in, rate_out = (0.70, 2.10) if use_large else (0.15, 0.60)
             cost = (in_tok * rate_in + out_tok * rate_out) / 1_000_000.0
             self.spent_eur += cost
+            if not content.strip():
+                # An empty text is a failure, never "ok": tokens were billed but no brief came back.
+                finish = getattr(resp.choices[0], "finish_reason", None)
+                return MistralCallResult(
+                    ok=False, model=model, trace_id=trace_id, latency_ms=ms,
+                    data={"brief": "", "prompt_tokens": in_tok, "completion_tokens": out_tok, "finish_reason": str(finish)},
+                    error_code="MISTRAL_EMPTY_OUTPUT",
+                    error_detail=(
+                        f"No text in the answer (finish_reason={finish}, completion_tokens={out_tok}): "
+                        "the token budget was probably spent on hidden reasoning."
+                    ),
+                    estimated_cost_eur=round(cost, 6), degraded=True,
+                )
+            assert_read_only_text(content)
             return MistralCallResult(
                 ok=True,
                 model=model,

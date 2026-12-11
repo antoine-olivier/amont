@@ -104,7 +104,8 @@ def main() -> int:
         "mod_benign_safe": mod_benign["safe"],
         "mod_api_called": mod_poison["mistral_moderation"]["called"],
     }, indent=2))
-    return 0
+    # An empty Large 4 brief is a failed proof, not a success (the shipped record had ok=true and brief="").
+    return 0 if (l4_out["ok"] and str(l4_out.get("brief", "")).strip()) else 1
 
 
 if __name__ == "__main__":

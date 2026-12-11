@@ -2,16 +2,20 @@
 from __future__ import annotations
 
 import base64
+import hmac
 import json
+import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import numpy as np
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from amont.cloud_sync import CloudReader, store_stats
 from amont.config import AppSettings
 from amont.mistral_stack import MistralStackClient
 from amont.sealing import verify_seal
@@ -51,13 +55,56 @@ class VoiceRequest(BaseModel):
     lang: str | None = None
 
 
+# Hosts the OCR route may fetch from (the route used to accept any URL: SSRF and credit-drain risk).
+DEFAULT_OCR_ALLOWED_HOSTS = ("www.eptb-loire.fr", "eptb-loire.fr")
+
+
+def _ocr_allowed_hosts() -> tuple[str, ...]:
+    raw = os.environ.get("AMONT_OCR_ALLOWED_HOSTS", "").strip()
+    return tuple(h.strip().lower() for h in raw.split(",") if h.strip()) or DEFAULT_OCR_ALLOWED_HOSTS
+
+
+def _is_cloud(cfg: AppSettings) -> bool:
+    return cfg.storage == "clickhouse" or (
+        cfg.storage == "auto" and bool(cfg.clickhouse_host and cfg.clickhouse_password)
+    )
+
+
 def create_app(
     settings: AppSettings | None = None,
     store: AmontStore | None = None,
     mistral_client: MistralStackClient | None = None,
+    cloud_adapter: Any = None,
 ) -> FastAPI:
     cfg = settings or AppSettings.from_env()
-    db = store or AmontStore(cfg.sqlite_path)
+    reader: CloudReader | None = None
+    if store is None and (cloud_adapter is not None or _is_cloud(cfg)):
+        # Cloud mode: the worker writes to ClickHouse, so the dashboard must read from it. The API keeps a
+        # local SQLite cache (no ClickHouse dual-write) refreshed from ClickHouse, never an empty private store.
+        db = AmontStore(cfg.sqlite_path)
+        if cloud_adapter is None:
+            from amont.clickhouse_sync import ClickHouseAdapter
+
+            cloud_adapter = ClickHouseAdapter(cfg)
+        reader = CloudReader(db, cloud_adapter, cfg)
+    else:
+        db = store or AmontStore(cfg.sqlite_path)
+    data_source = "clickhouse" if reader is not None else "sqlite"
+
+    def refresh_cache() -> None:
+        if reader is not None:
+            reader.refresh()
+
+    def require_token(
+        authorization: str = Header(default=""), x_amont_token: str = Header(default="")
+    ) -> None:
+        """Opt-in write/credit guard: when AMONT_API_TOKEN is set, POST routes need it (Bearer or X-Amont-Token)."""
+        expected = os.environ.get("AMONT_API_TOKEN", "")
+        if not expected:
+            return
+        given = x_amont_token or (authorization[7:] if authorization.lower().startswith("bearer ") else "")
+        if not hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8")):
+            raise HTTPException(status_code=401, detail={"error_code": "API_TOKEN_REQUIRED"})
     ai = mistral_client or MistralStackClient(
         api_key=cfg.mistral_api_key,
         monthly_cap_eur=cfg.mistral_monthly_cap_eur,
@@ -85,23 +132,40 @@ def create_app(
         p = cfg.p2_data_dir / "vigicrues_live_cache.json"
         if not p.exists():
             return {"ok": False, "reason": "NO_VIGICRUES_CACHE", "dams": {}}
-        return {"ok": True, **json.loads(p.read_text(encoding="utf-8"))}
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        return {
+            "ok": True,
+            "snapshot_note": "Generated reach lists from a dated snapshot (fetched_at_utc); no bulletin issue time is provided.",
+            **raw,
+        }
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
+        refresh_cache()
         dams = db.list_dams()
         proof = db.get_proof_scoreboard()
+        stats = store_stats(db)
+        # An empty store must not look like real zeros: say it, and say where the data should come from.
+        store_empty = stats["observations"] == 0 and stats["sealed_forecasts"] == 0
+        refresh_error = reader.last_error if reader is not None else ""
         return {
-            "status": "ok",
+            "status": "degraded" if (store_empty or refresh_error) else "ok",
             "read_only_enforced": True,
+            "data_source": data_source,
+            "store_empty": store_empty,
+            "last_refresh_utc": reader.last_refresh_utc if reader is not None else None,
+            "refresh_error": refresh_error,
             "dams_loaded": len(dams),
             "sealed_forecasts": proof["total_sealed_forecasts"],
+            "prospective_seals": proof["prospective_seals"],
+            "retrospective_seals": proof["retrospective_seals"],
             "mistral_api_configured": bool(ai.api_key),
             "storage": cfg.storage,
         }
 
     @app.get("/api/dams")
     def list_dams() -> dict[str, Any]:
+        refresh_cache()
         dams = db.list_dams()
         items = []
         for d in dams:
@@ -130,6 +194,7 @@ def create_app(
 
     @app.get("/api/dams/{dam_id}")
     def get_dam_detail(dam_id: str, hours: int = Query(default=168, ge=6, le=720)) -> dict[str, Any]:
+        refresh_cache()
         dam = db.get_dam(dam_id)
         if not dam:
             raise HTTPException(status_code=404, detail={"error_code": "DAM_NOT_FOUND", "dam_id": dam_id})
@@ -138,6 +203,7 @@ def create_app(
 
     @app.get("/api/proof")
     def get_proof() -> dict[str, Any]:
+        refresh_cache()
         live_board = db.get_proof_scoreboard()
         p2_path = cfg.p2_data_dir / "proof_p2_results.json"
         p2_summary = None
@@ -161,7 +227,13 @@ def create_app(
         return verify_seal(rec["seal_id"], rec["payload_json"])
 
     @app.post("/api/stress-test")
-    def stress_test(req: StressTestRequest) -> dict[str, Any]:
+    def stress_test(req: StressTestRequest, authorization: str = Header(default=""), x_amont_token: str = Header(default="")) -> dict[str, Any]:
+        # The stress test may call paid Moderation: without a valid token (when one is configured) it stays offline.
+        try:
+            require_token(authorization, x_amont_token)
+            moderation_key = ai.api_key
+        except HTTPException:
+            moderation_key = ""
         if req.scenario not in SCENARIOS:
             raise HTTPException(status_code=400, detail={"error_code": "UNKNOWN_SCENARIO", "allowed": sorted(SCENARIOS)})
         dam = db.get_dam(req.dam_id)
@@ -183,7 +255,7 @@ def create_app(
                 dam_id=req.dam_id,
                 target_series=t_arr,
                 aux_series=aux_map,
-                api_key=ai.api_key,
+                api_key=moderation_key,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail={"error_code": "STRESS_TEST_PRECONDITION", "detail": str(exc)}) from exc
@@ -197,7 +269,7 @@ def create_app(
         )
         return out
 
-    @app.post("/api/log")
+    @app.post("/api/log", dependencies=[Depends(require_token)])
     def create_log(req: OperatorLogRequest) -> dict[str, Any]:
         if not db.get_dam(req.dam_id):
             raise HTTPException(status_code=404, detail={"error_code": "DAM_NOT_FOUND", "dam_id": req.dam_id})
@@ -214,7 +286,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail={"error_code": "READ_ONLY_GUARD_REJECTED", "detail": str(exc)}) from exc
 
-    @app.post("/api/mistral/analyze")
+    @app.post("/api/mistral/analyze", dependencies=[Depends(require_token)])
     def mistral_analyze(req: AnalyzeRequest) -> dict[str, Any]:
         dam = db.get_dam(req.dam_id)
         if not dam:
@@ -247,8 +319,14 @@ def create_app(
             **res.data,
         }
 
-    @app.post("/api/mistral/ocr")
+    @app.post("/api/mistral/ocr", dependencies=[Depends(require_token)])
     def mistral_ocr(req: OcrRequest) -> dict[str, Any]:
+        parsed = urlparse(req.document_url)
+        if parsed.scheme != "https" or (parsed.hostname or "").lower() not in _ocr_allowed_hosts():
+            raise HTTPException(
+                status_code=400,
+                detail={"error_code": "OCR_URL_NOT_ALLOWED", "allowed_hosts": list(_ocr_allowed_hosts())},
+            )
         res = ai.parse_regulation_pdf(req.document_url)
         return {
             "ok": res.ok,
@@ -260,7 +338,7 @@ def create_app(
             "data": res.data,
         }
 
-    @app.post("/api/mistral/voice")
+    @app.post("/api/mistral/voice", dependencies=[Depends(require_token)])
     def mistral_voice(req: VoiceRequest) -> dict[str, Any]:
         try:
             raw_bytes = base64.b64decode(req.audio_b64, validate=True)

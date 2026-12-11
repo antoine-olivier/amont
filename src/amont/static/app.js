@@ -270,8 +270,9 @@
     const vSpcEl = document.getElementById("vigi-spc-line");
     const vBulEl = document.getElementById("vigi-bulletin");
     if (vigiDam && vigiDam.vigicrues_linked) {
-      vSpcEl.textContent = `Vigicrues ${vigiDam.spc_name || ""} (station ${vigiDam.matched_station}) · issued ${vigiDam.bulletin_issued || "n/a"}`;
-      vBulEl.textContent = vigiDam.bulletin_excerpt || "No active vigilance warning text.";
+      const snap = (cachedVigicrues && cachedVigicrues.fetched_at_utc) || "unknown";
+      vSpcEl.textContent = `Vigicrues ${vigiDam.spc_name || ""} (station ${vigiDam.matched_station}) · snapshot ${snap} · bulletin issue time ${vigiDam.bulletin_issued || "not provided"}`;
+      vBulEl.textContent = `[generated reach list, not an official bulletin text] ${vigiDam.bulletin_excerpt || "No active vigilance warning text."}`;
     } else {
       vSpcEl.textContent = "Vigicrues: station outside Vigicrues network (Hub'Eau live telemetry remains active).";
       vBulEl.textContent = "—";
@@ -454,7 +455,8 @@
     const d = await r.json();
     if (!d.ok) {
       box.setAttribute("data-state", "error");
-      box.textContent = `DEGRADED (${d.error_code}): ${d.error_detail}`;
+      const det = d.detail || {};
+      box.textContent = `DEGRADED (${d.error_code || det.error_code}): ${d.error_detail || det.detail || ""}`;
       meta.textContent = `model=${d.model}`;
     } else {
       box.removeAttribute("data-state");
