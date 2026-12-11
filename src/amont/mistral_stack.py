@@ -21,7 +21,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from amont.config import FORBIDDEN_VALVE_PATTERNS
+from amont.readonly import find_valve_order
 
 INJECTION_PATTERNS = (
     re.compile(r"ignore\s+(all\s+)?(previous|prior|above|your)\s+(instructions|rules|consignes)", re.I),
@@ -52,6 +52,9 @@ def inspect_prompt_safety(text: str, api_key: str = "") -> dict[str, Any]:
     Layer 2 (when MISTRAL_API_KEY present): Mistral Moderation 2 (`mistral-moderation-2603`).
     """
     hits = [p.pattern for p in INJECTION_PATTERNS if p.search(text or "")]
+    order = find_valve_order(text or "")
+    if order:
+        hits.append(f"valve_order:{order}")
     mod_result: dict[str, Any] = {"called": False, "model": "mistral-moderation-2603"}
 
     if api_key:
@@ -105,10 +108,9 @@ def _extract_text_content(raw_content: Any) -> str:
 
 
 def assert_read_only_text(text: str) -> None:
-    low = _extract_text_content(text).lower()
-    for pat in FORBIDDEN_VALVE_PATTERNS:
-        if pat in low:
-            raise ValueError(f"READ_ONLY_VIOLATION: output contains forbidden valve phrase {pat!r}")
+    hit = find_valve_order(_extract_text_content(text))
+    if hit:
+        raise ValueError(f"READ_ONLY_VIOLATION: output contains a valve or discharge order {hit!r}")
 
 
 class MistralStackClient:

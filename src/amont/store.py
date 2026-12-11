@@ -12,7 +12,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from amont.config import ALLOWED_HUMAN_DECISIONS, FORBIDDEN_VALVE_PATTERNS
+from amont.config import ALLOWED_HUMAN_DECISIONS
+from amont.readonly import find_valve_order
 
 
 AUDIT_SQL_TEMPLATES: dict[str, str] = {
@@ -342,10 +343,9 @@ class AmontStore:
     ) -> dict[str, Any]:
         if decision not in ALLOWED_HUMAN_DECISIONS:
             raise ValueError(f"Invalid decision {decision!r}; allowed={ALLOWED_HUMAN_DECISIONS}")
-        low = note.lower()
-        for pat in FORBIDDEN_VALVE_PATTERNS:
-            if pat in low:
-                raise ValueError(f"Read-only safety guardrail blocked valve-order language: {pat!r}")
+        hit = find_valve_order(note)
+        if hit:
+            raise ValueError(f"Read-only safety guardrail blocked valve-order language: {hit!r}")
         entry_id = str(uuid.uuid4())
         now = dt.datetime.now(dt.timezone.utc).isoformat()
         with self._connect() as conn:
