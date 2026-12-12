@@ -10,6 +10,27 @@ import numpy as np
 from amont.conformal import ConformalState, calibrate_interval
 
 
+def compute_antecedent_precipitation_index(
+    precip_mm: np.ndarray,
+    rho: float = 0.99,
+    init_value: float = 0.05,
+) -> np.ndarray:
+    """Compute strictly causal Antecedent Precipitation Index `API_t = rho * API_{t-1} + P_t`.
+
+    Physical & numerical fix for Timestral Issue #7: unlike raw hourly precipitation (which goes flat
+    zero after 14 dry days, triggering the constant-covariate drop guard and blinding the model to
+    the first incoming storm), `API_t` decays smoothly (`std > 0` always) while encoding soil moisture.
+    """
+    p = np.asarray(precip_mm, dtype=np.float64)
+    out = np.empty(len(p), dtype=np.float32)
+    acc = float(init_value)
+    for i in range(len(p)):
+        val = float(p[i]) if np.isfinite(p[i]) and p[i] > 0.0 else 0.0
+        acc = rho * acc + val
+        out[i] = np.float32(acc)
+    return out
+
+
 def sanitize_known_covariates(cov: np.ndarray | None, ctx_len: int) -> np.ndarray | None:
     """Issue #7 guard: drop covariate rows that are constant across the context to prevent q99 blow-ups."""
     if cov is None:
@@ -107,10 +128,13 @@ class DamForecaster:
             q10_a = fc.quantile(0.1)[0, 0].detach().cpu().numpy()
             q50_a = fc.median[0, 0].detach().cpu().numpy()
             q90_a = fc.quantile(0.9)[0, 0].detach().cpu().numpy()
+            fut_precip = known_cov[0, ctx_len : ctx_len + horizon] if (known_cov is not None and known_cov.shape[0] >= 1) else None
             steps = []
             for h in range(horizon):
                 q10_c, q90_c, _ = calibrate_interval(
-                    float(q10_a[h]), float(q50_a[h]), float(q90_a[h]), recent_flows=y, state=arm_state
+                    float(q10_a[h]), float(q50_a[h]), float(q90_a[h]),
+                    recent_flows=y, state=arm_state, horizon_h=h + 1,
+                    aux_flows=aux_ctxs, future_precip_mm=fut_precip,
                 )
                 steps.append({
                     "horizon_h": h + 1,

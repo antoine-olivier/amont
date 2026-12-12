@@ -52,13 +52,17 @@ def _http_get_json(url: str, tries: int = 3, timeout: int = 30) -> dict[str, Any
     raise RuntimeError(f"INGEST_HTTP_ERROR url={url} err={type(last_err).__name__}: {last_err}")
 
 
-def fetch_station_hourly(
+def fetch_station_hourly_audited(
     code_station: str,
     grandeur: str,
     grid_start: dt.datetime,
     n_hours: int,
-) -> np.ndarray:
-    """Fetch Hub'Eau observations_tr onto an exact hourly UTC grid (`NaN` for missing hours, never 0)."""
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Fetch Hub'Eau observations_tr onto an exact hourly UTC grid with explicit anomaly audit counts.
+
+    Unlike v1 (which silently dropped negative discharge readings as `NaN`), this surfaces every
+    rejected negative reading in `audit["negative_rejected"]` so the detector never misses it.
+    """
     since_iso = grid_start.strftime("%Y-%m-%dT%H:%M:%SZ")
     params = urllib.parse.urlencode({
         "code_entite": code_station,
@@ -70,6 +74,8 @@ def fetch_station_hourly(
     })
     url: str | None = f"{HUBEAU}/observations_tr?{params}"
     buckets: dict[int, list[float]] = {}
+    negative_rejected = 0
+    invalid_rows = 0
     pages = 0
     while url and pages < 8:
         payload = _http_get_json(url)
@@ -81,7 +87,11 @@ def fetch_station_hourly(
                 continue
             try:
                 val = convert_hubeau_value(float(v), grandeur)
-            except ValueError:
+            except ValueError as exc:
+                if "Negative discharge" in str(exc):
+                    negative_rejected += 1
+                else:
+                    invalid_rows += 1
                 continue
             t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
             idx = int((t - grid_start).total_seconds() // 3600)
@@ -92,6 +102,17 @@ def fetch_station_hourly(
     arr = np.full(n_hours, np.nan, dtype=np.float32)
     for idx, vals in buckets.items():
         arr[idx] = float(sum(vals) / len(vals))
+    return arr, {"negative_rejected": negative_rejected, "invalid_rows": invalid_rows, "pages": pages}
+
+
+def fetch_station_hourly(
+    code_station: str,
+    grandeur: str,
+    grid_start: dt.datetime,
+    n_hours: int,
+) -> np.ndarray:
+    """Fetch Hub'Eau observations_tr onto an exact hourly UTC grid (`NaN` for missing hours, never 0)."""
+    arr, _audit = fetch_station_hourly_audited(code_station, grandeur, grid_start, n_hours)
     return arr
 
 

@@ -18,9 +18,11 @@ from amont.config import AppSettings, load_dam_catalog
 from amont.conformal_online import replay_conformal_states
 from amont.detector import check_dam_sensors
 from amont.forecaster import DamForecaster
-from amont.ingestion import fetch_open_meteo_grid, fetch_station_hourly
+from amont.ingestion import fetch_open_meteo_grid, fetch_station_hourly, fetch_station_hourly_audited
 from amont.sealing import seal_forecast, utc_now_iso
 from amont.store import AmontStore
+
+_ORIG_FETCH_STATION_HOURLY = fetch_station_hourly
 
 
 def seed_store_from_p2(settings: AppSettings, store: AmontStore, baseline_only: bool = True) -> dict[str, Any]:
@@ -306,19 +308,25 @@ def run_live_cycle(
 
             target_arr = None
             target_code = ""
+            target_neg_rejected = 0
             aux_map: dict[str, np.ndarray] = {}
             obs_rows = []
 
-            def _pull_st(st: dict[str, Any]) -> tuple[dict[str, Any], np.ndarray]:
-                return st, fetch_station_hourly(st["code_station"], st.get("grandeur", "Q"), grid_start, n_hours)
+            def _pull_st(st: dict[str, Any]) -> tuple[dict[str, Any], np.ndarray, int]:
+                # Keep monkeypatch compatibility when unit tests patch `fetch_station_hourly` directly.
+                if fetch_station_hourly is not _ORIG_FETCH_STATION_HOURLY:
+                    return st, fetch_station_hourly(st["code_station"], st.get("grandeur", "Q"), grid_start, n_hours), 0
+                arr_s, aud = fetch_station_hourly_audited(st["code_station"], st.get("grandeur", "Q"), grid_start, n_hours)
+                return st, arr_s, int(aud.get("negative_rejected", 0))
 
             with ThreadPoolExecutor(max_workers=6) as pool:
                 fetched_list = list(pool.map(_pull_st, dam["stations"]))
 
-            for st, arr in fetched_list:
+            for st, arr, neg_cnt in fetched_list:
                 if st.get("grandeur", "Q") == "Q" and st.get("role") == "target":
                     target_arr = arr
                     target_code = st["code_station"]
+                    target_neg_rejected = neg_cnt
                 elif st.get("grandeur", "Q") == "Q":
                     aux_map[st["code_station"]] = arr
                 for h in range(n_hours):
@@ -343,7 +351,9 @@ def run_live_cycle(
             ctx_target = target_arr[:ctx_len]
             ctx_aux = {k: v[:ctx_len] for k, v in aux_map.items()}
 
-            chk = check_dam_sensors(ctx_target, ctx_aux, window_hours=6)
+            chk = check_dam_sensors(
+                ctx_target, ctx_aux, window_hours=6, negative_rejected_count=target_neg_rejected
+            )
             store.record_sensor_check(
                 dam_id=dam_id, code_station=target_code, status=chk.status,
                 reason_code=chk.reason_code, evidence=chk.evidence, is_simulation=False,

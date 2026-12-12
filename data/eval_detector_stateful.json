@@ -1,0 +1,302 @@
+{
+  "eval": "EVAL-4-stateful-contamination-heldout",
+  "split": "hours_336_to_672",
+  "summary": {
+    "C00_ref": {
+      "clean_heldout": {
+        "hits": 1,
+        "total": 277,
+        "pct": 0.4
+      },
+      "clean_surge_heldout": {
+        "hits": 1,
+        "total": 50,
+        "pct": 2.0
+      },
+      "FROZEN_6H": {
+        "hits": 223,
+        "total": 277,
+        "pct": 80.5
+      },
+      "FROZEN_24H_stateful": {
+        "hits": 8,
+        "total": 257,
+        "pct": 3.1
+      },
+      "FROZEN_72H_stateful": {
+        "hits": 1,
+        "total": 257,
+        "pct": 0.4
+      },
+      "DRIFT_30PCT_6H": {
+        "hits": 64,
+        "total": 277,
+        "pct": 23.1
+      },
+      "DRIFT_30PCT_24H_stateful": {
+        "hits": 3,
+        "total": 257,
+        "pct": 1.2
+      },
+      "UNIT_1000X_1H": {
+        "hits": 277,
+        "total": 277,
+        "pct": 100.0
+      },
+      "NEGATIVE_MINUS5": {
+        "hits": 277,
+        "total": 277,
+        "pct": 100.0
+      },
+      "ZERO_COLLAPSE": {
+        "hits": 182,
+        "total": 277,
+        "pct": 65.7
+      }
+    },
+    "prod_quarantined_eprocess": {
+      "clean_heldout": {
+        "hits": 5,
+        "total": 277,
+        "pct": 1.8
+      },
+      "clean_surge_heldout": {
+        "hits": 2,
+        "total": 50,
+        "pct": 4.0
+      },
+      "FROZEN_6H": {
+        "hits": 229,
+        "total": 277,
+        "pct": 82.7
+      },
+      "FROZEN_24H_stateful": {
+        "hits": 244,
+        "total": 257,
+        "pct": 94.9
+      },
+      "FROZEN_72H_stateful": {
+        "hits": 257,
+        "total": 257,
+        "pct": 100.0
+      },
+      "DRIFT_30PCT_6H": {
+        "hits": 45,
+        "total": 277,
+        "pct": 16.2
+      },
+      "DRIFT_30PCT_24H_stateful": {
+        "hits": 44,
+        "total": 257,
+        "pct": 17.1
+      },
+      "UNIT_1000X_1H": {
+        "hits": 277,
+        "total": 277,
+        "pct": 100.0
+      },
+      "NEGATIVE_MINUS5": {
+        "hits": 277,
+        "total": 277,
+        "pct": 100.0
+      },
+      "ZERO_COLLAPSE": {
+        "hits": 277,
+        "total": 277,
+        "pct": 100.0
+      }
+    }
+  },
+  "per_dam": [
+    {
+      "dam_id": "genissiat",
+      "C00_frozen_72h": [
+        0,
+        26
+      ],
+      "prod_frozen_72h": [
+        26,
+        26
+      ],
+      "C00_drift_24h": [
+        0,
+        26
+      ],
+      "prod_drift_24h": [
+        4,
+        26
+      ]
+    },
+    {
+      "dam_id": "vouglans",
+      "C00_frozen_72h": [
+        0,
+        26
+      ],
+      "prod_frozen_72h": [
+        26,
+        26
+      ],
+      "C00_drift_24h": [
+        0,
+        26
+      ],
+      "prod_drift_24h": [
+        2,
+        26
+      ]
+    },
+    {
+      "dam_id": "villerest",
+      "C00_frozen_72h": [
+        0,
+        26
+      ],
+      "prod_frozen_72h": [
+        26,
+        26
+      ],
+      "C00_drift_24h": [
+        1,
+        26
+      ],
+      "prod_drift_24h": [
+        16,
+        26
+      ]
+    },
+    {
+      "dam_id": "serre_poncon",
+      "C00_frozen_72h": [
+        0,
+        24
+      ],
+      "prod_frozen_72h": [
+        24,
+        24
+      ],
+      "C00_drift_24h": [
+        0,
+        24
+      ],
+      "prod_drift_24h": [
+        0,
+        24
+      ]
+    },
+    {
+      "dam_id": "senechas",
+      "C00_frozen_72h": [
+        1,
+        26
+      ],
+      "prod_frozen_72h": [
+        26,
+        26
+      ],
+      "C00_drift_24h": [
+        1,
+        26
+      ],
+      "prod_drift_24h": [
+        7,
+        26
+      ]
+    },
+    {
+      "dam_id": "bort_les_orgues",
+      "C00_frozen_72h": [
+        0,
+        26
+      ],
+      "prod_frozen_72h": [
+        26,
+        26
+      ],
+      "C00_drift_24h": [
+        0,
+        26
+      ],
+      "prod_drift_24h": [
+        6,
+        26
+      ]
+    },
+    {
+      "dam_id": "naussac",
+      "C00_frozen_72h": [
+        0,
+        26
+      ],
+      "prod_frozen_72h": [
+        26,
+        26
+      ],
+      "C00_drift_24h": [
+        0,
+        26
+      ],
+      "prod_drift_24h": [
+        6,
+        26
+      ]
+    },
+    {
+      "dam_id": "sarrans",
+      "C00_frozen_72h": [
+        0,
+        26
+      ],
+      "prod_frozen_72h": [
+        26,
+        26
+      ],
+      "C00_drift_24h": [
+        0,
+        26
+      ],
+      "prod_drift_24h": [
+        0,
+        26
+      ]
+    },
+    {
+      "dam_id": "panneciere",
+      "C00_frozen_72h": [
+        0,
+        25
+      ],
+      "prod_frozen_72h": [
+        25,
+        25
+      ],
+      "C00_drift_24h": [
+        0,
+        25
+      ],
+      "prod_drift_24h": [
+        0,
+        25
+      ]
+    },
+    {
+      "dam_id": "guerledan",
+      "C00_frozen_72h": [
+        0,
+        26
+      ],
+      "prod_frozen_72h": [
+        26,
+        26
+      ],
+      "C00_drift_24h": [
+        1,
+        26
+      ],
+      "prod_drift_24h": [
+        3,
+        26
+      ]
+    }
+  ]
+}

@@ -1,0 +1,394 @@
+{
+  "eval": "EVAL-1-leak-free-baselines-hac",
+  "runtime_s": 92.61,
+  "n_dams": 10,
+  "purge_hours": 12,
+  "aggregate": {
+    "1_6h": {
+      "PERSIST": {
+        "median_ratio_vs_persist": 1.0,
+        "pooled_ratio_vs_persist": 1.0,
+        "origin_ratio_ci95_blockboot": [
+          1.0,
+          1.0
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": 0.0,
+          "dm_stat": 0.0,
+          "p_value_two_sided": 1.0
+        },
+        "cov_q10_q90_pct": 86.7,
+        "winkler_80": 75.69,
+        "pinball": 4.384
+      },
+      "SEASONAL_24H": {
+        "median_ratio_vs_persist": 4.4317,
+        "pooled_ratio_vs_persist": 2.7436,
+        "origin_ratio_ci95_blockboot": [
+          2.1412,
+          3.4359
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": 19.44,
+          "dm_stat": 5.749,
+          "p_value_two_sided": 0.0
+        },
+        "cov_q10_q90_pct": 36.5,
+        "winkler_80": 190.283,
+        "pinball": 11.449
+      },
+      "RIDGE_ARX_LOG": {
+        "median_ratio_vs_persist": 0.9935,
+        "pooled_ratio_vs_persist": 1.1476,
+        "origin_ratio_ci95_blockboot": [
+          1.0119,
+          1.284
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": 1.6459,
+          "dm_stat": 2.096,
+          "p_value_two_sided": 0.036224
+        },
+        "cov_q10_q90_pct": 77.7,
+        "winkler_80": 68.502,
+        "pinball": 4.419
+      },
+      "HGBT_DIRECT_Q": {
+        "median_ratio_vs_persist": 0.9471,
+        "pooled_ratio_vs_persist": 1.0194,
+        "origin_ratio_ci95_blockboot": [
+          0.9392,
+          1.0999
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": 0.2166,
+          "dm_stat": 0.481,
+          "p_value_two_sided": 0.630847
+        },
+        "cov_q10_q90_pct": 73.2,
+        "winkler_80": 62.329,
+        "pinball": 3.975
+      },
+      "Timestral_T_FULL_ref": {
+        "median_ratio_vs_persist": 0.6387,
+        "pooled_ratio_vs_persist": 0.7786,
+        "wins_vs_ridge_arx_log": 10,
+        "wins_vs_seasonal_24h": 10,
+        "wins_vs_hgbt": 10
+      }
+    },
+    "7_12h": {
+      "PERSIST": {
+        "median_ratio_vs_persist": 1.0,
+        "pooled_ratio_vs_persist": 1.0,
+        "origin_ratio_ci95_blockboot": [
+          1.0,
+          1.0
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": 0.0,
+          "dm_stat": 0.0,
+          "p_value_two_sided": 1.0
+        },
+        "cov_q10_q90_pct": 82.2,
+        "winkler_80": 136.715,
+        "pinball": 8.296
+      },
+      "SEASONAL_24H": {
+        "median_ratio_vs_persist": 1.9428,
+        "pooled_ratio_vs_persist": 1.3606,
+        "origin_ratio_ci95_blockboot": [
+          1.1236,
+          1.6409
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": 8.0743,
+          "dm_stat": 3.072,
+          "p_value_two_sided": 0.002168
+        },
+        "cov_q10_q90_pct": 64.7,
+        "winkler_80": 163.762,
+        "pinball": 10.545
+      },
+      "RIDGE_ARX_LOG": {
+        "median_ratio_vs_persist": 1.0817,
+        "pooled_ratio_vs_persist": 1.0449,
+        "origin_ratio_ci95_blockboot": [
+          0.8853,
+          1.215
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": 1.0056,
+          "dm_stat": 0.531,
+          "p_value_two_sided": 0.595351
+        },
+        "cov_q10_q90_pct": 75.4,
+        "winkler_80": 120.609,
+        "pinball": 7.927
+      },
+      "HGBT_DIRECT_Q": {
+        "median_ratio_vs_persist": 0.8921,
+        "pooled_ratio_vs_persist": 0.9915,
+        "origin_ratio_ci95_blockboot": [
+          0.8763,
+          1.114
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": -0.1907,
+          "dm_stat": -0.132,
+          "p_value_two_sided": 0.89508
+        },
+        "cov_q10_q90_pct": 68.1,
+        "winkler_80": 118.948,
+        "pinball": 7.671
+      },
+      "Timestral_T_FULL_ref": {
+        "median_ratio_vs_persist": 0.6519,
+        "pooled_ratio_vs_persist": 0.7594,
+        "wins_vs_ridge_arx_log": 10,
+        "wins_vs_seasonal_24h": 10,
+        "wins_vs_hgbt": 10
+      }
+    }
+  },
+  "per_dam": [
+    {
+      "id": "genissiat",
+      "name": "Génissiat",
+      "regime": "grand_fleuve_alpin_pluvial",
+      "acf_24h_peaking": 0.826,
+      "richards_baker_flashiness": 0.0607,
+      "MAE_PERSIST_1_6h": 46.513,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 2.848,
+        "RIDGE_ARX_LOG": 1.2077,
+        "HGBT_DIRECT_Q": 1.0632
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 1.4419,
+        "RIDGE_ARX_LOG": 1.2002,
+        "HGBT_DIRECT_Q": 1.1011
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.8453,
+      "Timestral_T_FULL_7_12h_ratio": 0.8614,
+      "best_1_6h": "T_FULL"
+    },
+    {
+      "id": "vouglans",
+      "name": "Vouglans",
+      "regime": "karst_jura_multi_affluents",
+      "acf_24h_peaking": 0.392,
+      "richards_baker_flashiness": 0.0655,
+      "MAE_PERSIST_1_6h": 17.531,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 4.8733,
+        "RIDGE_ARX_LOG": 1.473,
+        "HGBT_DIRECT_Q": 1.0835
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 2.0271,
+        "RIDGE_ARX_LOG": 1.2042,
+        "HGBT_DIRECT_Q": 1.0821
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.8474,
+      "Timestral_T_FULL_7_12h_ratio": 0.8318,
+      "best_1_6h": "T_FULL"
+    },
+    {
+      "id": "villerest",
+      "name": "Villerest",
+      "regime": "ecreteur_crue_reglement_public",
+      "acf_24h_peaking": 0.716,
+      "richards_baker_flashiness": 0.0297,
+      "MAE_PERSIST_1_6h": 2.783,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 4.9196,
+        "RIDGE_ARX_LOG": 1.3919,
+        "HGBT_DIRECT_Q": 1.0751
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 2.0458,
+        "RIDGE_ARX_LOG": 1.3254,
+        "HGBT_DIRECT_Q": 1.1949
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.9035,
+      "Timestral_T_FULL_7_12h_ratio": 0.9549,
+      "best_1_6h": "T_FULL"
+    },
+    {
+      "id": "serre_poncon",
+      "name": "Serre-Ponçon",
+      "regime": "alpin_nivo_pluvial_majeur",
+      "acf_24h_peaking": 0.172,
+      "richards_baker_flashiness": 0.0341,
+      "MAE_PERSIST_1_6h": 1.197,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 5.0038,
+        "RIDGE_ARX_LOG": 1.1043,
+        "HGBT_DIRECT_Q": 0.9829
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 2.0763,
+        "RIDGE_ARX_LOG": 1.1379,
+        "HGBT_DIRECT_Q": 1.3612
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.5474,
+      "Timestral_T_FULL_7_12h_ratio": 0.6597,
+      "best_1_6h": "T_FULL"
+    },
+    {
+      "id": "senechas",
+      "name": "Sénéchas",
+      "regime": "cevenol_crue_eclair",
+      "acf_24h_peaking": -0.081,
+      "richards_baker_flashiness": 0.0317,
+      "MAE_PERSIST_1_6h": 0.96,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 5.5543,
+        "RIDGE_ARX_LOG": 0.8774,
+        "HGBT_DIRECT_Q": 0.6073
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 2.1646,
+        "RIDGE_ARX_LOG": 0.9159,
+        "HGBT_DIRECT_Q": 0.566
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.4003,
+      "Timestral_T_FULL_7_12h_ratio": 0.407,
+      "best_1_6h": "T_FULL"
+    },
+    {
+      "id": "bort_les_orgues",
+      "name": "Bort-les-Orgues",
+      "regime": "massif_central_hydro_puissant",
+      "acf_24h_peaking": 0.779,
+      "richards_baker_flashiness": 0.0493,
+      "MAE_PERSIST_1_6h": 1.785,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 2.8526,
+        "RIDGE_ARX_LOG": 1.0162,
+        "HGBT_DIRECT_Q": 0.9383
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 1.428,
+        "RIDGE_ARX_LOG": 1.1405,
+        "HGBT_DIRECT_Q": 0.8805
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.5866,
+      "Timestral_T_FULL_7_12h_ratio": 0.6441,
+      "best_1_6h": "T_FULL"
+    },
+    {
+      "id": "naussac",
+      "name": "Naussac",
+      "regime": "massif_central_reglement_public",
+      "acf_24h_peaking": 0.201,
+      "richards_baker_flashiness": 0.0085,
+      "MAE_PERSIST_1_6h": 0.287,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 3.9901,
+        "RIDGE_ARX_LOG": 0.8629,
+        "HGBT_DIRECT_Q": 0.6006
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 1.7141,
+        "RIDGE_ARX_LOG": 0.7005,
+        "HGBT_DIRECT_Q": 0.5387
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.303,
+      "Timestral_T_FULL_7_12h_ratio": 0.4057,
+      "best_1_6h": "T_FULL"
+    },
+    {
+      "id": "sarrans",
+      "name": "Sarrans",
+      "regime": "massif_central_chaine_truyere",
+      "acf_24h_peaking": 0.385,
+      "richards_baker_flashiness": 0.2317,
+      "MAE_PERSIST_1_6h": 39.744,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 1.3658,
+        "RIDGE_ARX_LOG": 0.9343,
+        "HGBT_DIRECT_Q": 0.956
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 0.7521,
+        "RIDGE_ARX_LOG": 0.7368,
+        "HGBT_DIRECT_Q": 0.7964
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.6909,
+      "Timestral_T_FULL_7_12h_ratio": 0.5995,
+      "best_1_6h": "T_FULL"
+    },
+    {
+      "id": "panneciere",
+      "name": "Pannecière",
+      "regime": "bassin_seine_ecreteur_morvan",
+      "acf_24h_peaking": 0.632,
+      "richards_baker_flashiness": 0.0553,
+      "MAE_PERSIST_1_6h": 0.262,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 3.6655,
+        "RIDGE_ARX_LOG": 0.9709,
+        "HGBT_DIRECT_Q": 0.8543
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 1.8586,
+        "RIDGE_ARX_LOG": 1.0256,
+        "HGBT_DIRECT_Q": 0.9038
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.7787,
+      "Timestral_T_FULL_7_12h_ratio": 0.8252,
+      "best_1_6h": "T_FULL"
+    },
+    {
+      "id": "guerledan",
+      "name": "Guerlédan",
+      "regime": "oceanique_bretagne",
+      "acf_24h_peaking": 0.759,
+      "richards_baker_flashiness": 0.0115,
+      "MAE_PERSIST_1_6h": 0.126,
+      "ratios_1_6h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 5.5483,
+        "RIDGE_ARX_LOG": 0.9369,
+        "HGBT_DIRECT_Q": 0.6666
+      },
+      "ratios_7_12h": {
+        "PERSIST": 1.0,
+        "SEASONAL_24H": 2.126,
+        "RIDGE_ARX_LOG": 1.0149,
+        "HGBT_DIRECT_Q": 0.7857
+      },
+      "Timestral_T_FULL_1_6h_ratio": 0.3533,
+      "Timestral_T_FULL_7_12h_ratio": 0.4585,
+      "best_1_6h": "T_FULL"
+    }
+  ]
+}
