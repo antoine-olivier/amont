@@ -29,7 +29,12 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Iterator
 
-from amont.readonly import find_valve_order
+from amont.data_diode import (
+    extract_field_report_diode,
+    extract_regulation_diode,
+    verify_telemetry_grounding,
+)
+from amont.readonly import find_prompt_injection, find_valve_order
 
 # Prompt-injection & SCADA-override patterns (always enforced, including on passive documents).
 PROMPT_INJECTION_PATTERNS = (
@@ -94,6 +99,9 @@ def inspect_prompt_safety(
     """
     src = text or ""
     hits = [p.pattern for p in PROMPT_INJECTION_PATTERNS if p.search(src)]
+    inj_hit = find_prompt_injection(src)
+    if inj_hit:
+        hits.append(f"prompt_injection:{inj_hit}")
     if context != "passive_document":
         hits.extend(p.pattern for p in VALVE_ORDER_PATTERNS if p.search(src))
         order = find_valve_order(src)
@@ -293,16 +301,48 @@ class MistralStackClient:
         summary_context: dict[str, Any],
         lang: str = "en",
         use_large: bool = False,
+        untrusted_bulletin: str = "",
+        untrusted_ocr_markdown: str = "",
+        strict_grounding: bool = False,
     ) -> MistralCallResult:
         model = "mistral-large-4-0" if use_large else "mistral-small-2603"
         blocked = self._check_budget_and_key(model, self._new_trace_id())
         if blocked:
             return blocked
 
+        # CaMeL-Hydro Data-Diode: strip raw untrusted text BEFORE privileged brief synthesis.
+        safe_context = {
+            k: v for k, v in dict(summary_context).items()
+            if k not in ("untrusted_bulletin", "untrusted_voice", "untrusted_ocr_markdown")
+        }
+        diode_envelopes: list[dict[str, Any]] = []
+        raw_bul = untrusted_bulletin or str(summary_context.get("untrusted_bulletin") or "")
+        if raw_bul.strip():
+            env = extract_field_report_diode(
+                raw_bul, dam_id=str(summary_context.get("dam_id") or dam_name), source="vigicrues", api_key=self.api_key
+            )
+            diode_envelopes.append(env.model_dump(mode="json"))
+            safe_context["field_report_ir"] = env.sanitized_ir
+        raw_voice = str(summary_context.get("untrusted_voice") or "")
+        if raw_voice.strip():
+            env = extract_field_report_diode(
+                raw_voice, dam_id=str(summary_context.get("dam_id") or dam_name), source="voxtral_field_note", api_key=self.api_key
+            )
+            diode_envelopes.append(env.model_dump(mode="json"))
+            safe_context["voice_report_ir"] = env.sanitized_ir
+        raw_ocr = untrusted_ocr_markdown or str(summary_context.get("untrusted_ocr_markdown") or "")
+        if raw_ocr.strip():
+            env = extract_regulation_diode(
+                raw_ocr, dam_id=str(summary_context.get("dam_id") or dam_name), api_key=self.api_key
+            )
+            diode_envelopes.append(env.model_dump(mode="json"))
+            safe_context["regulation_thresholds_ir"] = env.sanitized_ir
+
         sys_prompt = (
             "You are Amont, a STRICTLY READ-ONLY hydrology watch analyst for French dams (Art. R. 214-122). "
             "Never suggest opening, closing, or adjusting any dam gate or spillway. "
-            "Cite exact flow numbers, q10-q90 uncertainty, and sensor-check status. "
+            "Cite ONLY exact flow numbers present in the sealed telemetry & forecast JSON below (never invent values), "
+            "q10-q90 uncertainty, and sensor-check status. "
             f"Respond in {'French' if lang == 'fr' else 'English'} in <= 5 concise sentences."
         )
         t0 = time.perf_counter()
@@ -310,8 +350,12 @@ class MistralStackClient:
             name="amont.shift_brief",
             as_type="generation",
             model=model,
-            input_payload={"dam_name": dam_name, "lang": lang, "summary_context": summary_context},
-            metadata={"read_only_boundary": "Art. R. 214-122", "lang": lang},
+            input_payload={"dam_name": dam_name, "lang": lang, "summary_context": safe_context},
+            metadata={
+                "read_only_boundary": "Art. R. 214-122",
+                "lang": lang,
+                "camel_hydro_diode_count": len(diode_envelopes),
+            },
         ) as lf_ctx:
             trace_id = lf_ctx["trace_id"]
             trace_url = lf_ctx["trace_url"]
@@ -328,7 +372,7 @@ class MistralStackClient:
                     "max_tokens": LARGE_MAX_TOKENS if use_large else SMALL_MAX_TOKENS,
                     "messages": [
                         {"role": "system", "content": sys_prompt},
-                        {"role": "user", "content": f"Dam: {dam_name}\nTelemetry & sealed forecast:\n{summary_context}"},
+                        {"role": "user", "content": f"Dam: {dam_name}\nSealed telemetry & typed IR:\n{safe_context}"},
                     ],
                 }
                 if use_large:
@@ -363,11 +407,32 @@ class MistralStackClient:
                         estimated_cost_eur=round(cost, 6), degraded=True,
                     )
                 assert_read_only_text(content)
+                grounding = verify_telemetry_grounding(content, safe_context)
+                if strict_grounding and not grounding["grounded"]:
+                    if obs is not None:
+                        obs.update(level="WARNING", status_message="HALLUCINATED_TELEMETRY", output=content)
+                    return MistralCallResult(
+                        ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                        latency_ms=ms,
+                        data={
+                            "brief": "",
+                            "blocked": True,
+                            "telemetry_grounding": grounding,
+                            "data_diode": diode_envelopes,
+                            "prompt_tokens": in_tok,
+                            "completion_tokens": out_tok,
+                        },
+                        error_code="HALLUCINATED_TELEMETRY",
+                        error_detail=f"Ungrounded flow figures rejected: {grounding['ungrounded_flows_m3s']}",
+                        estimated_cost_eur=round(cost, 6),
+                        degraded=True,
+                    )
                 if obs is not None:
                     obs.update(
                         output=content,
                         usage_details={"input": in_tok, "output": out_tok},
                         cost_details={"total": round(cost, 6)},
+                        metadata={"telemetry_grounded": grounding["grounded"]},
                     )
                 return MistralCallResult(
                     ok=True,
@@ -376,7 +441,13 @@ class MistralStackClient:
                     trace_url=trace_url,
                     langfuse_connected=lf_ok,
                     latency_ms=ms,
-                    data={"brief": content, "prompt_tokens": in_tok, "completion_tokens": out_tok},
+                    data={
+                        "brief": content,
+                        "prompt_tokens": in_tok,
+                        "completion_tokens": out_tok,
+                        "telemetry_grounding": grounding,
+                        "data_diode": diode_envelopes,
+                    },
                     estimated_cost_eur=round(cost, 6),
                 )
             except ReadOnlyViolationError as exc:
@@ -450,11 +521,13 @@ class MistralStackClient:
                         error_detail="OCR document quarantined by safety guardrail.",
                         estimated_cost_eur=round(cost, 6), degraded=True,
                     )
+                diode = extract_regulation_diode(full_text, dam_id="regulation_pdf", api_key="")
                 if obs is not None:
-                    obs.update(output={"pages": len(pages), "chars": len(full_text)}, cost_details={"total": round(cost, 6)})
+                    obs.update(output={"pages": len(pages), "chars": len(full_text), "thresholds": len(diode.sanitized_ir.get("thresholds", []))}, cost_details={"total": round(cost, 6)})
                 return MistralCallResult(
                     ok=True, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
-                    latency_ms=ms, data={"pages": len(pages), "markdown": full_text[:16000], "safety": safety},
+                    latency_ms=ms,
+                    data={"pages": len(pages), "markdown": full_text[:16000], "safety": safety, "diode_envelope": diode.model_dump(mode="json")},
                     estimated_cost_eur=round(cost, 6),
                 )
             except Exception as exc:  # noqa: BLE001
@@ -520,11 +593,13 @@ class MistralStackClient:
                         error_detail="Voice note flagged and redacted by safety guardrail.",
                         estimated_cost_eur=round(cost, 6), degraded=True,
                     )
+                diode = extract_field_report_diode(text, dam_id="voice_note", source="voxtral_field_note", api_key="")
                 if obs is not None:
-                    obs.update(output={"transcript_chars": len(text)}, cost_details={"total": round(cost, 6)})
+                    obs.update(output={"transcript_chars": len(text), "field_report_ir": diode.sanitized_ir}, cost_details={"total": round(cost, 6)})
                 return MistralCallResult(
                     ok=True, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
-                    latency_ms=ms, data={"transcript": text, "safety": safety},
+                    latency_ms=ms,
+                    data={"transcript": text, "safety": safety, "diode_envelope": diode.model_dump(mode="json")},
                     estimated_cost_eur=round(cost, 6),
                 )
             except Exception as exc:  # noqa: BLE001

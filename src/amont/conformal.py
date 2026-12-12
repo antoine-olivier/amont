@@ -23,6 +23,14 @@ from typing import Any
 
 import numpy as np
 
+from amont.kernel_bridge import (
+    PidParamsMilli,
+    enforce_conformal_bounds,
+    from_milli,
+    to_milli,
+    update_pid_bounds_milli,
+)
+
 
 @dataclass
 class HorizonPIDState:
@@ -159,6 +167,9 @@ def apply_log_cqr_pid(
     q10_cal = max(0.0, math.expm1(cal_log_lo)) if nonnegative else math.expm1(cal_log_lo)
     q90_cal = max(q50_c, math.expm1(cal_log_hi))
     q10_cal = min(q10_cal, q50_c)
+    if nonnegative:
+        # Lean-verified fixed-point K1a kernel: guarantees 0 <= q10_cal <= q50 <= q90_cal
+        q10_cal, _, q90_cal = enforce_conformal_bounds(q10_cal, q50_c, q90_cal)
 
     raw_w = max(q90_r - q10_r, 1e-6)
     eff_mult = round(float(np.clip((q90_cal - q10_cal) / raw_w, 0.5, 5.0)), 3)
@@ -186,26 +197,36 @@ def update_horizon_pid_state(
     overshoot_hi = max(0.0, min(0.60, math.log1p(y_val) - math.log1p(max(0.0, q90_cal)))) if miss_hi > 0.0 else 0.0
     surge_err = err_hi + 2.0 * overshoot_hi
 
-    new_t_lo = (
-        round(float(np.clip(h_state.theta_lo[0] + h_state.eta * err_lo, -0.25, 1.0)), 5),
-        0.0,
-        0.0,
+    # Lean-verified K1b/K1c fixed-point PID parameter bounds kernel (guarantees theta_hi[1..2] >= 0,
+    # bounded integral windup, and calm-hour surge-integral preservation).
+    k_st = PidParamsMilli(
+        theta_lo_0=to_milli(h_state.theta_lo[0]),
+        theta_hi_0=to_milli(h_state.theta_hi[0]),
+        theta_hi_1=to_milli(h_state.theta_hi[1]),
+        theta_hi_2=to_milli(h_state.theta_hi[2]),
+        integ_lo=to_milli(h_state.integ_lo),
+        integ_hi=to_milli(h_state.integ_hi),
+        integ_surge=to_milli(h_state.integ_surge),
     )
-    surge_lr = h_state.eta * 2.5
+    k_nxt = update_pid_bounds_milli(
+        k_st,
+        err_lo_milli=to_milli(err_lo),
+        err_hi_milli=to_milli(err_hi),
+        surge_err_milli=to_milli(surge_err),
+        phi1_milli=to_milli(phi[1]),
+        phi2_milli=to_milli(phi[2]),
+        eta_milli=to_milli(h_state.eta),
+        surge_lr_milli=to_milli(h_state.eta * 2.5),
+    )
+    new_t_lo = (round(from_milli(k_nxt.theta_lo_0), 5), 0.0, 0.0)
     new_t_hi = (
-        round(float(np.clip(h_state.theta_hi[0] + h_state.eta * err_hi, -0.25, 1.0)), 5),
-        round(float(np.clip(h_state.theta_hi[1] + surge_lr * surge_err * phi[1], 0.0, 1.1)), 5),
-        round(float(np.clip(h_state.theta_hi[2] + surge_lr * surge_err * phi[2], 0.0, 1.1)), 5),
+        round(from_milli(k_nxt.theta_hi_0), 5),
+        round(from_milli(k_nxt.theta_hi_1), 5),
+        round(from_milli(k_nxt.theta_hi_2), 5),
     )
-    # Separate leaky integrals: marginal vs surge group (updated only when precursor/rise active)
-    new_i_lo = round(float(np.clip(0.95 * h_state.integ_lo + err_lo, -5.0, 5.0)), 5)
-    new_i_hi = round(float(np.clip(0.95 * h_state.integ_hi + err_hi, -5.0, 5.0)), 5)
-    surge_act = max(phi[1], phi[2])
-    new_i_surge = (
-        round(float(np.clip(0.95 * h_state.integ_surge + surge_err * surge_act, 0.0, 5.0)), 5)
-        if surge_act > 0.0
-        else h_state.integ_surge
-    )
+    new_i_lo = round(from_milli(k_nxt.integ_lo), 5)
+    new_i_hi = round(from_milli(k_nxt.integ_hi), 5)
+    new_i_surge = round(from_milli(k_nxt.integ_surge), 5)
     ewma = round(0.92 * h_state.emp_cov_ewma + 0.08 * covered, 4)
     return HorizonPIDState(
         target_tail_alpha=h_state.target_tail_alpha,

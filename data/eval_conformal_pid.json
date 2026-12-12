@@ -66,65 +66,65 @@
       }
     },
     "LOG_CQR_PID_marginal": {
-      "width_oscillation_mean_abs_delta_h6": 0.0792,
+      "width_oscillation_mean_abs_delta_h6": 0.0793,
       "all": {
         "n_cells": 10977,
-        "cov_pct": 81.4,
+        "cov_pct": 81.3,
         "upper_miss_pct": 5.3,
-        "winkler_80": 80.474,
+        "winkler_80": 80.429,
         "median_width_ratio_vs_raw": 1.2
       },
       "rising_top20": {
         "n_cells": 589,
         "cov_pct": 45.0,
         "upper_miss_pct": 55.0,
-        "winkler_80": 315.721,
-        "median_width_ratio_vs_raw": 1.258
+        "winkler_80": 315.848,
+        "median_width_ratio_vs_raw": 1.256
       },
       "falling_top20": {
         "n_cells": 1547,
-        "cov_pct": 68.1,
+        "cov_pct": 67.9,
         "upper_miss_pct": 0.0,
-        "winkler_80": 133.964,
-        "median_width_ratio_vs_raw": 1.415
+        "winkler_80": 134.041,
+        "median_width_ratio_vs_raw": 1.414
       },
       "calm": {
         "n_cells": 8841,
-        "cov_pct": 86.1,
+        "cov_pct": 86.0,
         "upper_miss_pct": 2.9,
-        "winkler_80": 55.442,
+        "winkler_80": 55.363,
         "median_width_ratio_vs_raw": 1.134
       }
     },
     "LOG_CQR_PID_anticipatory": {
-      "width_oscillation_mean_abs_delta_h6": 0.324,
+      "width_oscillation_mean_abs_delta_h6": 0.3469,
       "all": {
         "n_cells": 10977,
-        "cov_pct": 82.1,
+        "cov_pct": 82.0,
         "upper_miss_pct": 5.1,
-        "winkler_80": 79.766,
-        "median_width_ratio_vs_raw": 1.261
+        "winkler_80": 79.994,
+        "median_width_ratio_vs_raw": 1.257
       },
       "rising_top20": {
         "n_cells": 589,
-        "cov_pct": 49.2,
-        "upper_miss_pct": 50.8,
-        "winkler_80": 304.748,
-        "median_width_ratio_vs_raw": 1.328
+        "cov_pct": 49.6,
+        "upper_miss_pct": 50.4,
+        "winkler_80": 306.276,
+        "median_width_ratio_vs_raw": 1.315
       },
       "falling_top20": {
         "n_cells": 1547,
-        "cov_pct": 70.4,
+        "cov_pct": 70.3,
         "upper_miss_pct": 0.1,
-        "winkler_80": 132.346,
-        "median_width_ratio_vs_raw": 1.398
+        "winkler_80": 132.011,
+        "median_width_ratio_vs_raw": 1.392
       },
       "calm": {
         "n_cells": 8841,
-        "cov_pct": 86.3,
+        "cov_pct": 86.2,
         "upper_miss_pct": 3.0,
-        "winkler_80": 55.577,
-        "median_width_ratio_vs_raw": 1.229
+        "winkler_80": 55.817,
+        "median_width_ratio_vs_raw": 1.224
       }
     }
   }

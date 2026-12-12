@@ -19,6 +19,16 @@ from typing import Any
 
 import numpy as np
 
+from amont.kernel_bridge import (
+    KERNEL_VERSION,
+    QuarantineState,
+    StepInput,
+    check_physical_bounds_milli,
+    kernel_receipt_sha256,
+    step_quarantine_state,
+    to_milli,
+)
+
 
 @dataclass(frozen=True)
 class SensorCheckResult:
@@ -97,6 +107,51 @@ def best_causal_lag(
     return best_lag
 
 
+def _stamp_kernel(
+    res: SensorCheckResult,
+    *,
+    q_current: float | None,
+    past_max: float,
+    past_median: float,
+    negative_rejected_count: int,
+    any_aux_active: bool,
+    frozen_flag: bool = False,
+    drift_flag: bool = False,
+    q_max_m3s: float = 25_000.0,
+) -> SensorCheckResult:
+    """Execute the Lean-verified K2/K3 kernel on every sensor decision and attach its receipt."""
+    q_cur_m = to_milli(q_current) if (q_current is not None and np.isfinite(q_current)) else None
+    phys = check_physical_bounds_milli(
+        q_cur_m,
+        to_milli(max(0.0, past_max)),
+        to_milli(max(0.0, past_median)),
+        to_milli(q_max_m3s),
+        int(negative_rejected_count),
+        bool(any_aux_active),
+    )
+    seed = QuarantineState(
+        clean_baseline_milli=to_milli(max(0.0, past_median)),
+        clean_count=24 if past_median > 0 else 0,
+        consecutive_anomalies=0,
+        last_status="healthy",
+    )
+    nxt = step_quarantine_state(seed, StepInput(q_cur_m, phys, bool(frozen_flag), bool(drift_flag)))
+    ev = dict(res.evidence)
+    ev["kernel_verified"] = True
+    ev["kernel_version"] = KERNEL_VERSION
+    ev["kernel_phys_verdict"] = phys
+    ev["kernel_status"] = nxt.last_status
+    ev["kernel_baseline_preserved"] = (nxt.clean_baseline_milli == seed.clean_baseline_milli) if res.is_anomaly else True
+    ev["kernel_receipt_sha256"] = kernel_receipt_sha256({
+        "status": res.status,
+        "reason_code": res.reason_code,
+        "phys": phys,
+        "kernel_status": nxt.last_status,
+        "q_current_milli": q_cur_m,
+    })
+    return SensorCheckResult(status=res.status, reason_code=res.reason_code, is_anomaly=res.is_anomaly, evidence=ev)
+
+
 def check_dam_sensors(
     target_history: np.ndarray,
     aux_histories: dict[str, np.ndarray],
@@ -112,12 +167,21 @@ def check_dam_sensors(
     """
     y = np.asarray(target_history, dtype=np.float64)
     n = len(y)
+    q_last = float(y[-1]) if (n > 0 and np.isfinite(y[-1])) else None
+    any_aux_active = any(
+        len(np.asarray(a)) > 0 and np.isfinite(np.asarray(a)[-1]) and float(np.asarray(a)[-1]) > 0.5
+        for a in aux_histories.values()
+    )
     if negative_rejected_count > 0:
-        return SensorCheckResult(
-            status="UNIT_ERROR",
-            reason_code="UNIT_OR_BOUNDS",
-            is_anomaly=True,
-            evidence={"negative_rejected_count": int(negative_rejected_count), "detail": "Negative discharge flagged at ingestion"},
+        return _stamp_kernel(
+            SensorCheckResult(
+                status="UNIT_ERROR",
+                reason_code="UNIT_OR_BOUNDS",
+                is_anomaly=True,
+                evidence={"negative_rejected_count": int(negative_rejected_count), "detail": "Negative discharge flagged at ingestion"},
+            ),
+            q_current=q_last, past_max=0.0, past_median=0.0,
+            negative_rejected_count=negative_rejected_count, any_aux_active=any_aux_active,
         )
     if n < window_hours + 24:
         return SensorCheckResult(
@@ -175,23 +239,43 @@ def check_dam_sensors(
 
     y_prev = float(clean_past[-1])
     y_max = float(np.max(clean_past))
+    y_med = float(np.median(clean_past))
     pos_past = clean_past[clean_past > 0]
     y_min_pos = float(np.min(pos_past)) if len(pos_past) else 0.01
     ref_hi = max(y_max * 20.0, y_prev * 20.0, 10.0)
     zero_collapse = (y_prev > 0.5) and (y_min_pos > 0.2) and (win_fin == 0.0).any()
 
-    if (win_fin > ref_hi).any() or ((win_fin > 0) & (win_fin < min(y_min_pos, y_prev) / 50.0)).any() or zero_collapse:
-        return SensorCheckResult(
-            status="UNIT_ERROR",
-            reason_code="UNIT_OR_BOUNDS",
-            is_anomaly=True,
-            evidence={
-                "max_win": float(np.max(win_fin)),
-                "min_win": float(np.min(win_fin)),
-                "ref_hi": round(ref_hi, 3),
-                "prev_m3s": round(y_prev, 3),
-                "zero_collapse": bool(zero_collapse),
-            },
+    # Lean-verified K3 physical bounds check executed on the live reading as well as full window
+    k_phys = check_physical_bounds_milli(
+        to_milli(q_last) if q_last is not None else None,
+        to_milli(max(0.0, y_max)),
+        to_milli(max(0.0, y_med)),
+        to_milli(25_000.0),
+        int(negative_rejected_count),
+        bool(any_aux_active),
+    )
+
+    if (
+        k_phys in ("unitError", "zeroCollapse")
+        or (win_fin > ref_hi).any()
+        or ((win_fin > 0) & (win_fin < min(y_min_pos, y_prev) / 50.0)).any()
+        or zero_collapse
+    ):
+        return _stamp_kernel(
+            SensorCheckResult(
+                status="UNIT_ERROR",
+                reason_code="UNIT_OR_BOUNDS",
+                is_anomaly=True,
+                evidence={
+                    "max_win": float(np.max(win_fin)),
+                    "min_win": float(np.min(win_fin)),
+                    "ref_hi": round(ref_hi, 3),
+                    "prev_m3s": round(y_prev, 3),
+                    "zero_collapse": bool(zero_collapse or k_phys == "zeroCollapse"),
+                },
+            ),
+            q_current=q_last, past_max=y_max, past_median=y_med,
+            negative_rejected_count=negative_rejected_count, any_aux_active=any_aux_active,
         )
 
     # 2. Quarantined frozen-sensor check (immune to self-poisoning during 24h-168h prolonged freezes)
@@ -221,16 +305,21 @@ def check_dam_sensors(
                 if len(av_fin) >= max(3, window_hours // 2) and (np.max(av_fin) - np.min(av_fin)) > 0.01 * max(float(np.median(av_fin)), 1.0):
                     aux_moved_codes.append(code)
         if aux_moved_codes or not aux_histories:
-            return SensorCheckResult(
-                status="SUSPECT_SENSOR",
-                reason_code="FROZEN_SENSOR",
-                is_anomaly=True,
-                evidence={
-                    "flat_hours": trail_flat,
-                    "calibrated_threshold_hours": flat_run_thr,
-                    "cal_max_flat": cal_max_flat,
-                    "active_aux_stations": aux_moved_codes,
-                },
+            return _stamp_kernel(
+                SensorCheckResult(
+                    status="SUSPECT_SENSOR",
+                    reason_code="FROZEN_SENSOR",
+                    is_anomaly=True,
+                    evidence={
+                        "flat_hours": trail_flat,
+                        "calibrated_threshold_hours": flat_run_thr,
+                        "cal_max_flat": cal_max_flat,
+                        "active_aux_stations": aux_moved_codes,
+                    },
+                ),
+                q_current=q_last, past_max=y_max, past_median=y_med,
+                negative_rejected_count=negative_rejected_count, any_aux_active=any_aux_active,
+                frozen_flag=True,
             )
 
     # 3. Causal lag alignment + quarantined log1p-Ridge + anytime-valid Ville E-Process (AR(1) LRV)
@@ -332,31 +421,40 @@ def check_dam_sensors(
     needed = evaluated if evaluated <= 2 else max(2, int(np.ceil(evaluated * 0.67)))
     votes = max(votes_inst, votes_eproc)
     if evaluated > 0 and (votes_inst >= needed or votes_eproc >= needed):
-        return SensorCheckResult(
-            status="SUSPECT_SENSOR",
-            reason_code="CROSS_STATION_DRIFT",
-            is_anomaly=True,
+        return _stamp_kernel(
+            SensorCheckResult(
+                status="SUSPECT_SENSOR",
+                reason_code="CROSS_STATION_DRIFT",
+                is_anomaly=True,
+                evidence={
+                    "votes": votes,
+                    "votes_inst": votes_inst,
+                    "votes_eproc": votes_eproc,
+                    "evaluated_pairs": evaluated,
+                    "needed": needed,
+                    "max_e_value": round(max_e_val, 2),
+                    "pairs": pair_details,
+                },
+            ),
+            q_current=q_last, past_max=y_max, past_median=y_med,
+            negative_rejected_count=negative_rejected_count, any_aux_active=any_aux_active,
+            drift_flag=True,
+        )
+
+    return _stamp_kernel(
+        SensorCheckResult(
+            status="HEALTHY",
+            reason_code="OK",
+            is_anomaly=False,
             evidence={
-                "votes": votes,
-                "votes_inst": votes_inst,
-                "votes_eproc": votes_eproc,
+                "flat_hours": trail_flat,
+                "flat_threshold_hours": flat_run_thr,
                 "evaluated_pairs": evaluated,
-                "needed": needed,
+                "votes": votes,
                 "max_e_value": round(max_e_val, 2),
                 "pairs": pair_details,
             },
-        )
-
-    return SensorCheckResult(
-        status="HEALTHY",
-        reason_code="OK",
-        is_anomaly=False,
-        evidence={
-            "flat_hours": trail_flat,
-            "flat_threshold_hours": flat_run_thr,
-            "evaluated_pairs": evaluated,
-            "votes": votes,
-            "max_e_value": round(max_e_val, 2),
-            "pairs": pair_details,
-        },
+        ),
+        q_current=q_last, past_max=y_max, past_median=y_med,
+        negative_rejected_count=negative_rejected_count, any_aux_active=any_aux_active,
     )

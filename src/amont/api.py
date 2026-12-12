@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from amont.cloud_sync import CloudReader, store_stats
 from amont.config import AppSettings
+from amont.kernel_bridge import KERNEL_VERSION
 from amont.mistral_stack import MistralStackClient
 from amont.sealing import verify_seal
 from amont.store import AmontStore
@@ -151,6 +152,7 @@ def create_app(
         return {
             "status": "degraded" if (store_empty or refresh_error) else "ok",
             "read_only_enforced": True,
+            "formal_kernel": KERNEL_VERSION,
             "data_source": data_source,
             "store_empty": store_empty,
             "last_refresh_utc": reader.last_refresh_utc if reader is not None else None,

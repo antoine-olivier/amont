@@ -1,0 +1,34 @@
+{
+  "eval": "SAFE-3-lean4-formal-and-differential-oracle",
+  "kernel_version": "amont-lean-4.36.0-kernel-v1",
+  "lean_version": "Lean (version 4.36.0, x86_64-w64-windows-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+  "zero_errors": true,
+  "zero_sorry": true,
+  "zero_native_decide": true,
+  "audited_theorems_and_witnesses": 12,
+  "axiom_audit": [
+    "'AmontKernel.theorem_K1a_conformal_order_and_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]",
+    "'AmontKernel.theorem_K1b_pid_surge_nonneg_and_bounded' depends on axioms: [propext, Classical.choice, Quot.sound]",
+    "'AmontKernel.theorem_K1c_calm_preserves_surge_integral' depends on axioms: [propext, Quot.sound]",
+    "'AmontKernel.theorem_K3a_negative_or_rejected_caught' depends on axioms: [propext, Classical.choice, Quot.sound]",
+    "'AmontKernel.theorem_K3b_unit_jump_20x_caught' depends on axioms: [propext, Classical.choice, Quot.sound]",
+    "'AmontKernel.theorem_K3c_zero_collapse_caught' depends on axioms: [propext, Classical.choice, Quot.sound]",
+    "'AmontKernel.theorem_K2a_quarantine_no_self_poisoning' depends on axioms: [propext]",
+    "'AmontKernel.theorem_K2b_multi_step_freeze_invariance' depends on axioms: [propext, Quot.sound]",
+    "'AmontKernel.witness_healthy_updates_baseline' does not depend on any axioms",
+    "'AmontKernel.witness_72h_freeze_preserves_baseline' does not depend on any axioms",
+    "'AmontKernel.witness_zero_collapse_caught' depends on axioms: [propext, Classical.choice, Quot.sound]",
+    "'AmontKernel.witness_inverted_conformal_repaired' does not depend on any axioms"
+  ],
+  "differential_cases_total": 1200,
+  "differential_cases_matched": 1200,
+  "differential_mismatches": 0,
+  "cases_by_invariant": {
+    "K1A": 300,
+    "K1B": 300,
+    "K3": 300,
+    "K2": 300
+  },
+  "formal_kernel_sha256": "493a73a9efafe9d603020ab72493379e46d14664ef7ddd7f83d00371359964e0",
+  "python_bridge_sha256": "1abb0dd8e2ed94a61249619083e094cac70c681fe44e4a231dfde6ecf1e6b8e1"
+}
