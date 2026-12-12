@@ -1,0 +1,18 @@
+# Never upload local secrets, virtualenvs, git metadata, or local SQLite DBs to Docker/Cloud Build
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+.git/
+.gitignore
+.pytest_cache/
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.db-shm
+*.db-wal
+*.log
+formal/.lake/
+live-ledger/

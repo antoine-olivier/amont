@@ -25,7 +25,7 @@ AUDIT_SQL_TEMPLATES: dict[str, str] = {
     round(100.0 * avg(obs.value >= f.q10 AND obs.value <= f.q90), 1) AS cov_raw_pct,
     round(100.0 * avg(obs.value >= f.q10_conformal AND obs.value <= f.q90_conformal), 1) AS cov_conformal_pct
 FROM amont_watch.forecasts_sealed AS f
-INNER JOIN amont_watch.observations_hourly AS obs
+INNER JOIN amont_watch.observations_hourly FINAL AS obs
     ON obs.dam_id = f.dam_id
    AND obs.code_station = f.code_station
    AND obs.grandeur = 'Q'
@@ -35,7 +35,7 @@ WHERE obs.value IS NOT NULL
 GROUP BY arm, band
 ORDER BY band, arm;""",
     "dam_latest_series": """SELECT code_station, role, grandeur, ts, value
-FROM amont_watch.observations_hourly
+FROM amont_watch.observations_hourly FINAL
 WHERE dam_id = %(dam_id)s
   AND ts >= now('UTC') - INTERVAL 7 DAY
 ORDER BY code_station, ts ASC;""",
@@ -150,6 +150,16 @@ class AmontStore:
             for col in ("sealed_at", "provenance"):
                 if col not in cols:
                     conn.execute(f"ALTER TABLE forecasts_sealed ADD COLUMN {col} TEXT")
+            # Prevent duplicate prospective seals on worker retry within the same hour.
+            try:
+                conn.execute(
+                    """CREATE UNIQUE INDEX IF NOT EXISTS idx_fc_unique_prospective
+                    ON forecasts_sealed(dam_id, code_station, arm, issued_at, target_time)
+                    WHERE provenance = 'prospective'"""
+                )
+            except sqlite3.IntegrityError:
+                # Legacy database already had duplicates: keep readable without crashing boot.
+                pass
 
     def upsert_dams(self, dams: list[dict[str, Any]]) -> int:
         now = dt.datetime.now(dt.timezone.utc).isoformat()
@@ -261,6 +271,26 @@ class AmontStore:
             self.ch.insert_sealed_forecasts(items)
         return len(items)
 
+    def has_prospective_seal(
+        self,
+        *,
+        dam_id: str,
+        code_station: str,
+        arm: str,
+        issued_at: str,
+        target_time: str,
+    ) -> bool:
+        """Check whether an identical prospective business key was already sealed (retry idempotency)."""
+        with self._connect() as conn:
+            row = conn.execute(
+                """SELECT 1 FROM forecasts_sealed
+                WHERE dam_id = ? AND code_station = ? AND arm = ?
+                  AND issued_at = ? AND target_time = ? AND provenance = 'prospective'
+                LIMIT 1""",
+                (dam_id, code_station, arm, issued_at, target_time),
+            ).fetchone()
+        return row is not None
+
     def get_sealed_forecast(self, seal_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM forecasts_sealed WHERE seal_id = ?", (seal_id,)).fetchone()
@@ -274,14 +304,25 @@ class AmontStore:
                 ORDER BY ts DESC LIMIT ?""",
                 (dam_id, limit_hours * 8),
             ).fetchall()
-            meteo = conn.execute(
+            meteo_raw = conn.execute(
                 """SELECT ts, is_forecast, precipitation, snowfall, temperature_2m
                 FROM meteo_hourly WHERE dam_id = ?
-                ORDER BY ts DESC LIMIT ?""",
-                (dam_id, limit_hours + 24),
+                ORDER BY ts DESC, is_forecast ASC LIMIT ?""",
+                (dam_id, (limit_hours + 36) * 2),
             ).fetchall()
+            # Deduplicate per timestamp: realized (is_forecast=0) overrides prior forecast (is_forecast=1).
+            seen_meteo_ts: set[str] = set()
+            meteo = []
+            for r in meteo_raw:
+                if r["ts"] in seen_meteo_ts:
+                    continue
+                seen_meteo_ts.add(r["ts"])
+                meteo.append(r)
+                if len(meteo) >= limit_hours + 24:
+                    break
             fcs = conn.execute(
-                """SELECT seal_id, arm, issued_at, target_time, horizon_h, q10, q50, q90, q10_conformal, q90_conformal, meteo_is_live
+                """SELECT seal_id, arm, issued_at, target_time, horizon_h, q10, q50, q90, q10_conformal, q90_conformal,
+                          meteo_is_live, COALESCE(provenance, 'legacy') AS provenance, sealed_at
                 FROM forecasts_sealed WHERE dam_id = ?
                 ORDER BY issued_at DESC, horizon_h ASC LIMIT 120""",
                 (dam_id,),

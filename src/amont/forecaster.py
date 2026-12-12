@@ -1,6 +1,7 @@
 """Timestral-123M multi-arm forecaster with Issue #7 constant-covariate guard and conformal bands."""
 from __future__ import annotations
 
+import os
 import time
 from typing import Any
 
@@ -32,12 +33,15 @@ class DamForecaster:
         model_id: str = "mistralai/Timestral-123M",
         revision: str = "5a147287addda85f6acd8da3fb8858fe9af7e8f7",
         device: str | None = None,
-        local_files_only: bool = True,
+        local_files_only: bool | None = None,
     ) -> None:
         self.model_id = model_id
         self.revision = revision
         self.device = device
-        self.local_files_only = local_files_only
+        if local_files_only is None:
+            self.local_files_only = os.environ.get("HF_HUB_OFFLINE", "").strip().lower() in ("1", "true", "yes")
+        else:
+            self.local_files_only = local_files_only
         self._model: Any = None
 
     def _ensure_loaded(self) -> Any:

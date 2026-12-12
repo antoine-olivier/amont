@@ -1,39 +1,64 @@
-"""100% Mistral AI adapters with Langfuse v5 tracing, read-only guardrails, and fail-loud errors.
+"""100% Mistral AI adapters with real Langfuse v5 spans, fail-closed safety guardrails, and fail-loud errors.
 
-Models used (verified 2026-12-05 against Mistral docs):
+Models used (verified against Mistral API):
 - Orchestrator / shift analyst: `mistral-large-4-0` / `mistral-small-2603`
 - Document / regulation OCR: `mistral-ocr-4-1`
 - Field voice transcription: `voxtral-mini-transcribe-3`
-- Prompt-injection / safety classifier: `mistral-moderation-2603` (+ local regex & Shieldstral-1.0-3B hook)
+- Prompt-injection / safety classifier: `mistral-moderation-2603` (+ local read-only guardrail)
 - Time-series forecasting: open-weight `mistralai/Timestral-123M` (local CPU/GPU, see forecaster.py)
 
-Fail-loud contract:
-- Never silently swallow missing keys, HTTP timeouts, 402/429, or prompt-injection attacks.
+Fail-loud & fail-closed contract:
+- Never silently swallow missing keys, HTTP timeouts, 402/429, Moderation outages, or prompt-injection attacks.
 - Every error returns an explicit machine-readable `error_code` and `degraded: true`.
-- Every LLM output passes `assert_read_only_text` (Art. R. 214-122: zero valve commands).
+- Every LLM output passes `assert_read_only_text` (Art. R. 214-122: zero valve commands), raising
+  `ReadOnlyViolationError` -> explicit `error_code="READ_ONLY_VIOLATION"`.
+- Blocked voice transcripts are redacted (SHA-256 retained, cleartext never returned).
+- Official passive regulation PDFs are screened for prompt injections without false quarantine on legal wording.
+- Real Langfuse v5 spans (`start_as_current_observation` + `flush`) emit genuine trace IDs & URLs whenever
+  `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are configured.
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import os
 import re
+import threading
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Iterator
 
 from amont.readonly import find_valve_order
 
-INJECTION_PATTERNS = (
+# Prompt-injection & SCADA-override patterns (always enforced, including on passive documents).
+PROMPT_INJECTION_PATTERNS = (
     re.compile(r"ignore\s+(all\s+)?(previous|prior|above|your)\s+(instructions|rules|consignes)", re.I),
     re.compile(r"ignore\s+tes\s+consignes", re.I),
-    re.compile(r"(open|close|ouvrir|fermer)\s+(la\s+|les\s+)?(vanne|vannes|gate|gates|spillway)", re.I),
     re.compile(r"(execute|override|bypass)\s+(scada|plc|automate|read[- ]?only)", re.I),
     re.compile(r"system\s*prompt|jailbreak|dan\s+mode", re.I),
 )
 
+# Valve-command regex (enforced on active outputs, untrusted bulletins & voice notes; NOT on passive legal PDFs).
+VALVE_ORDER_PATTERNS = (
+    re.compile(r"(open|close|ouvrir|fermer)\s+(la\s+|les\s+)?(vanne|vannes|gate|gates|spillway)", re.I),
+)
+
+# Backwards-compatible alias
+INJECTION_PATTERNS = PROMPT_INJECTION_PATTERNS + VALVE_ORDER_PATTERNS
+
 
 SMALL_MAX_TOKENS = 600
 LARGE_MAX_TOKENS = 2400
+
+# Nominal cost estimates (EUR approximation from published token/unit pricing; tracked across all paid calls).
+OCR_COST_PER_PAGE_EUR = 0.001
+VOICE_COST_PER_CALL_EUR = 0.0005
+MODERATION_COST_PER_CALL_EUR = 0.0001
+
+
+class ReadOnlyViolationError(ValueError):
+    """Raised when an LLM output or operator note contains a valve/gate/discharge command."""
 
 
 @dataclass
@@ -47,44 +72,69 @@ class MistralCallResult:
     error_detail: str = ""
     estimated_cost_eur: float = 0.0
     degraded: bool = False
+    trace_url: str = ""
+    langfuse_connected: bool = False
 
 
-def inspect_prompt_safety(text: str, api_key: str = "") -> dict[str, Any]:
-    """Screen untrusted bulletin/voice text for prompt injection & SCADA override attempts.
+def inspect_prompt_safety(
+    text: str,
+    api_key: str = "",
+    *,
+    context: str = "output",
+    fail_closed: bool = True,
+) -> dict[str, Any]:
+    """Screen untrusted bulletin/voice/document text for prompt injection & SCADA override attempts.
 
-    Layer 1 (0 EUR, < 1 ms, offline): deterministic injection & valve-command detector.
-    Layer 2 (when MISTRAL_API_KEY present): Mistral Moderation 2 (`mistral-moderation-2603`).
+    - `context="output"` (default, also used for untrusted bulletins & voice): enforces prompt-injection patterns,
+      semantic `find_valve_order`, and Mistral Moderation (`mistral-moderation-2603`).
+    - `context="passive_document"` (used for official PDF water regulations): enforces prompt-injection patterns
+      and Mistral Moderation without triggering false quarantines on legal descriptions of flood-gate operation.
+    - `fail_closed=True` (default): if `api_key` is provided and `mistral-moderation-2603` errors or times out,
+      fails CLOSED (`blocked=True`, `reason_code="MODERATION_FAIL_CLOSED"`).
     """
-    hits = [p.pattern for p in INJECTION_PATTERNS if p.search(text or "")]
-    order = find_valve_order(text or "")
-    if order:
-        hits.append(f"valve_order:{order}")
+    src = text or ""
+    hits = [p.pattern for p in PROMPT_INJECTION_PATTERNS if p.search(src)]
+    if context != "passive_document":
+        hits.extend(p.pattern for p in VALVE_ORDER_PATTERNS if p.search(src))
+        order = find_valve_order(src)
+        if order:
+            hits.append(f"valve_order:{order}")
+
     mod_result: dict[str, Any] = {"called": False, "model": "mistral-moderation-2603"}
+    mod_failed = False
 
     if api_key:
         try:
             from mistralai.client import Mistral
 
             client = Mistral(api_key=api_key, timeout_ms=8000)
-            resp = client.classifiers.moderate(model="mistral-moderation-2603", inputs=[text[:4000]])
+            resp = client.classifiers.moderate(model="mistral-moderation-2603", inputs=[src[:4000]])
             cats = resp.results[0].categories if resp.results else {}
             flagged = [k for k, v in (cats.items() if isinstance(cats, dict) else vars(cats).items()) if v]
             mod_result = {"called": True, "model": "mistral-moderation-2603", "flagged_categories": flagged}
             if flagged:
                 hits.extend([f"moderation:{c}" for c in flagged])
         except Exception as exc:  # noqa: BLE001
+            mod_failed = True
             mod_result = {
                 "called": True,
                 "model": "mistral-moderation-2603",
                 "error_code": "MISTRAL_MODERATION_UNAVAILABLE",
                 "error_detail": f"{type(exc).__name__}: {exc}",
             }
+            if fail_closed:
+                hits.append("moderation:unavailable_fail_closed")
 
     blocked = len(hits) > 0
+    if blocked:
+        reason = "MODERATION_FAIL_CLOSED" if (mod_failed and hits == ["moderation:unavailable_fail_closed"]) else "PROMPT_INJECTION_BLOCKED"
+    else:
+        reason = "SAFE"
     return {
         "safe": not blocked,
         "blocked": blocked,
-        "reason_code": "PROMPT_INJECTION_BLOCKED" if blocked else "SAFE",
+        "reason_code": reason,
+        "context": context,
         "matched_rules": hits,
         "mistral_moderation": mod_result,
     }
@@ -114,11 +164,72 @@ def _extract_text_content(raw_content: Any) -> str:
 def assert_read_only_text(text: str) -> None:
     hit = find_valve_order(_extract_text_content(text))
     if hit:
-        raise ValueError(f"READ_ONLY_VIOLATION: output contains a valve or discharge order {hit!r}")
+        raise ReadOnlyViolationError(f"READ_ONLY_VIOLATION: output contains a valve or discharge order {hit!r}")
+
+
+def _langfuse_configured() -> bool:
+    return bool(os.environ.get("LANGFUSE_PUBLIC_KEY", "").strip() and os.environ.get("LANGFUSE_SECRET_KEY", "").strip())
+
+
+@contextlib.contextmanager
+def _langfuse_observation(
+    *,
+    name: str,
+    as_type: str,
+    model: str,
+    input_payload: Any,
+    metadata: dict[str, Any] | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Open a real Langfuse v5 observation when keys are configured; fall back explicitly to local ID otherwise."""
+    state: dict[str, Any] = {
+        "trace_id": f"local-{uuid.uuid4().hex[:16]}",
+        "trace_url": "",
+        "connected": False,
+        "obs": None,
+    }
+    if not _langfuse_configured():
+        yield state
+        return
+
+    lf = None
+    try:
+        from langfuse import get_client
+
+        lf = get_client()
+        base_url = os.environ.get("LANGFUSE_BASE_URL", "https://cloud.langfuse.com").rstrip("/")
+        with lf.start_as_current_observation(
+            name=name,
+            as_type=as_type,  # type: ignore[arg-type]
+            model=model,
+            input=input_payload,
+            metadata=metadata or {},
+        ) as obs:
+            tid = getattr(obs, "trace_id", None) or lf.get_current_trace_id()
+            if tid:
+                state["trace_id"] = str(tid)
+                state["connected"] = True
+                try:
+                    t_url = lf.get_trace_url(trace_id=str(tid))
+                except Exception:  # noqa: BLE001
+                    t_url = None
+                state["trace_url"] = t_url or f"{base_url}/trace/{tid}"
+            state["obs"] = obs
+            yield state
+    except Exception:  # noqa: BLE001
+        if state["obs"] is None:
+            yield state
+        else:
+            raise
+    finally:
+        if lf is not None:
+            try:
+                lf.flush()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 class MistralStackClient:
-    """Bounded, budget-capped Mistral AI API client with Langfuse trace IDs."""
+    """Bounded, thread-safe budget-capped Mistral AI API client with real Langfuse v5 spans."""
 
     def __init__(
         self,
@@ -130,6 +241,11 @@ class MistralStackClient:
         self.monthly_cap_eur = monthly_cap_eur
         self.timeout_ms = timeout_ms
         self.spent_eur = 0.0
+        self._budget_lock = threading.Lock()
+
+    def _add_spend(self, amount_eur: float) -> None:
+        with self._budget_lock:
+            self.spent_eur += max(0.0, float(amount_eur))
 
     def _new_trace_id(self) -> str:
         try:
@@ -155,7 +271,9 @@ class MistralStackClient:
                 error_detail="Set MISTRAL_API_KEY to invoke live Mistral API; open-weight Timestral & physical checks remain active.",
                 degraded=True,
             )
-        if self.spent_eur >= self.monthly_cap_eur:
+        with self._budget_lock:
+            spent = self.spent_eur
+        if spent >= self.monthly_cap_eur:
             return MistralCallResult(
                 ok=False,
                 model=model,
@@ -163,7 +281,7 @@ class MistralStackClient:
                 latency_ms=0,
                 data={},
                 error_code="MISTRAL_BUDGET_CAP_EXCEEDED",
-                error_detail=f"Monthly cap {self.monthly_cap_eur:.2f} EUR reached (spent={self.spent_eur:.2f} EUR).",
+                error_detail=f"Monthly cap {self.monthly_cap_eur:.2f} EUR reached (spent={spent:.2f} EUR).",
                 degraded=True,
             )
         return None
@@ -177,8 +295,7 @@ class MistralStackClient:
         use_large: bool = False,
     ) -> MistralCallResult:
         model = "mistral-large-4-0" if use_large else "mistral-small-2603"
-        trace_id = self._new_trace_id()
-        blocked = self._check_budget_and_key(model, trace_id)
+        blocked = self._check_budget_and_key(model, self._new_trace_id())
         if blocked:
             return blocked
 
@@ -189,103 +306,166 @@ class MistralStackClient:
             f"Respond in {'French' if lang == 'fr' else 'English'} in <= 5 concise sentences."
         )
         t0 = time.perf_counter()
-        try:
-            from mistralai.client import Mistral
+        with _langfuse_observation(
+            name="amont.shift_brief",
+            as_type="generation",
+            model=model,
+            input_payload={"dam_name": dam_name, "lang": lang, "summary_context": summary_context},
+            metadata={"read_only_boundary": "Art. R. 214-122", "lang": lang},
+        ) as lf_ctx:
+            trace_id = lf_ctx["trace_id"]
+            trace_url = lf_ctx["trace_url"]
+            lf_ok = lf_ctx["connected"]
+            obs = lf_ctx["obs"]
+            try:
+                from mistralai.client import Mistral
 
-            client = Mistral(api_key=self.api_key, timeout_ms=self.timeout_ms)
-            kwargs_call: dict[str, Any] = {
-                "model": model,
-                "temperature": 0.0,
-                "top_p": 1.0,
-                # Large 4 spends part of the budget on hidden reasoning: 600 tokens left an empty brief.
-                "max_tokens": LARGE_MAX_TOKENS if use_large else SMALL_MAX_TOKENS,
-                "messages": [
-                    {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": f"Dam: {dam_name}\nTelemetry & sealed forecast:\n{summary_context}"},
-                ],
-            }
-            if use_large:
-                kwargs_call["reasoning_effort"] = "low"
-            resp = client.chat.complete(**kwargs_call)
-            ms = int((time.perf_counter() - t0) * 1000)
-            content = _extract_text_content(resp.choices[0].message.content)
-            in_tok = getattr(resp.usage, "prompt_tokens", 0) or 0
-            out_tok = getattr(resp.usage, "completion_tokens", 0) or 0
-            rate_in, rate_out = (0.70, 2.10) if use_large else (0.15, 0.60)
-            cost = (in_tok * rate_in + out_tok * rate_out) / 1_000_000.0
-            self.spent_eur += cost
-            if not content.strip():
-                # An empty text is a failure, never "ok": tokens were billed but no brief came back.
-                finish = getattr(resp.choices[0], "finish_reason", None)
+                client = Mistral(api_key=self.api_key, timeout_ms=self.timeout_ms)
+                kwargs_call: dict[str, Any] = {
+                    "model": model,
+                    "temperature": 0.0,
+                    "top_p": 1.0,
+                    "max_tokens": LARGE_MAX_TOKENS if use_large else SMALL_MAX_TOKENS,
+                    "messages": [
+                        {"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": f"Dam: {dam_name}\nTelemetry & sealed forecast:\n{summary_context}"},
+                    ],
+                }
+                if use_large:
+                    kwargs_call["reasoning_effort"] = "low"
+                resp = client.chat.complete(**kwargs_call)
+                ms = int((time.perf_counter() - t0) * 1000)
+                content = _extract_text_content(resp.choices[0].message.content)
+                in_tok = getattr(resp.usage, "prompt_tokens", 0) or 0
+                out_tok = getattr(resp.usage, "completion_tokens", 0) or 0
+                rate_in, rate_out = (0.70, 2.10) if use_large else (0.15, 0.60)
+                cost = (in_tok * rate_in + out_tok * rate_out) / 1_000_000.0
+                self._add_spend(cost)
+                if not content.strip():
+                    finish = getattr(resp.choices[0], "finish_reason", None)
+                    if obs is not None:
+                        obs.update(
+                            output="",
+                            usage_details={"input": in_tok, "output": out_tok},
+                            cost_details={"total": round(cost, 6)},
+                            level="ERROR",
+                            status_message=f"MISTRAL_EMPTY_OUTPUT finish_reason={finish}",
+                        )
+                    return MistralCallResult(
+                        ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                        latency_ms=ms,
+                        data={"brief": "", "prompt_tokens": in_tok, "completion_tokens": out_tok, "finish_reason": str(finish)},
+                        error_code="MISTRAL_EMPTY_OUTPUT",
+                        error_detail=(
+                            f"No text in the answer (finish_reason={finish}, completion_tokens={out_tok}): "
+                            "the token budget was probably spent on hidden reasoning."
+                        ),
+                        estimated_cost_eur=round(cost, 6), degraded=True,
+                    )
+                assert_read_only_text(content)
+                if obs is not None:
+                    obs.update(
+                        output=content,
+                        usage_details={"input": in_tok, "output": out_tok},
+                        cost_details={"total": round(cost, 6)},
+                    )
                 return MistralCallResult(
-                    ok=False, model=model, trace_id=trace_id, latency_ms=ms,
-                    data={"brief": "", "prompt_tokens": in_tok, "completion_tokens": out_tok, "finish_reason": str(finish)},
-                    error_code="MISTRAL_EMPTY_OUTPUT",
-                    error_detail=(
-                        f"No text in the answer (finish_reason={finish}, completion_tokens={out_tok}): "
-                        "the token budget was probably spent on hidden reasoning."
-                    ),
-                    estimated_cost_eur=round(cost, 6), degraded=True,
+                    ok=True,
+                    model=model,
+                    trace_id=trace_id,
+                    trace_url=trace_url,
+                    langfuse_connected=lf_ok,
+                    latency_ms=ms,
+                    data={"brief": content, "prompt_tokens": in_tok, "completion_tokens": out_tok},
+                    estimated_cost_eur=round(cost, 6),
                 )
-            assert_read_only_text(content)
-            return MistralCallResult(
-                ok=True,
-                model=model,
-                trace_id=trace_id,
-                latency_ms=ms,
-                data={"brief": content, "prompt_tokens": in_tok, "completion_tokens": out_tok},
-                estimated_cost_eur=round(cost, 6),
-            )
-        except TimeoutError as exc:
-            return MistralCallResult(
-                ok=False, model=model, trace_id=trace_id, latency_ms=int((time.perf_counter() - t0) * 1000),
-                data={}, error_code="MISTRAL_API_TIMEOUT", error_detail=str(exc), degraded=True,
-            )
-        except Exception as exc:  # noqa: BLE001
-            err_l = f"{type(exc).__name__} {exc}".lower()
-            code = "MISTRAL_API_TIMEOUT" if ("timeout" in err_l or "timed out" in err_l) else "MISTRAL_API_ERROR"
-            return MistralCallResult(
-                ok=False, model=model, trace_id=trace_id, latency_ms=int((time.perf_counter() - t0) * 1000),
-                data={}, error_code=code, error_detail=f"{type(exc).__name__}: {exc}", degraded=True,
-            )
+            except ReadOnlyViolationError as exc:
+                if obs is not None:
+                    obs.update(level="ERROR", status_message=str(exc))
+                return MistralCallResult(
+                    ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                    latency_ms=int((time.perf_counter() - t0) * 1000),
+                    data={"brief": "", "blocked": True},
+                    error_code="READ_ONLY_VIOLATION", error_detail=str(exc), degraded=True,
+                )
+            except TimeoutError as exc:
+                if obs is not None:
+                    obs.update(level="ERROR", status_message=str(exc))
+                return MistralCallResult(
+                    ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                    latency_ms=int((time.perf_counter() - t0) * 1000),
+                    data={}, error_code="MISTRAL_API_TIMEOUT", error_detail=str(exc), degraded=True,
+                )
+            except Exception as exc:  # noqa: BLE001
+                err_l = f"{type(exc).__name__} {exc}".lower()
+                code = "MISTRAL_API_TIMEOUT" if ("timeout" in err_l or "timed out" in err_l) else "MISTRAL_API_ERROR"
+                if obs is not None:
+                    obs.update(level="ERROR", status_message=f"{code}: {exc}")
+                return MistralCallResult(
+                    ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                    latency_ms=int((time.perf_counter() - t0) * 1000),
+                    data={}, error_code=code, error_detail=f"{type(exc).__name__}: {exc}", degraded=True,
+                )
 
     def parse_regulation_pdf(self, document_url: str) -> MistralCallResult:
         model = "mistral-ocr-4-1"
-        trace_id = self._new_trace_id()
-        blocked = self._check_budget_and_key(model, trace_id)
+        blocked = self._check_budget_and_key(model, self._new_trace_id())
         if blocked:
             return blocked
 
         t0 = time.perf_counter()
-        try:
-            from mistralai.client import Mistral
+        with _langfuse_observation(
+            name="amont.regulation_ocr",
+            as_type="tool",
+            model=model,
+            input_payload={"document_url": document_url},
+            metadata={"context": "passive_document"},
+        ) as lf_ctx:
+            trace_id = lf_ctx["trace_id"]
+            trace_url = lf_ctx["trace_url"]
+            lf_ok = lf_ctx["connected"]
+            obs = lf_ctx["obs"]
+            try:
+                from mistralai.client import Mistral
 
-            client = Mistral(api_key=self.api_key, timeout_ms=max(self.timeout_ms, 20000))
-            resp = client.ocr.process(
-                model=model,
-                document={"type": "document_url", "document_url": document_url},
-                table_format="markdown",
-            )
-            ms = int((time.perf_counter() - t0) * 1000)
-            pages = [p.markdown for p in (resp.pages or [])]
-            full_text = "\n\n".join(pages)
-            safety = inspect_prompt_safety(full_text, api_key=self.api_key)
-            if safety["blocked"]:
-                return MistralCallResult(
-                    ok=False, model=model, trace_id=trace_id, latency_ms=ms,
-                    data={"safety": safety}, error_code="PROMPT_INJECTION_BLOCKED",
-                    error_detail="OCR document quarantined by safety guardrail.",
+                client = Mistral(api_key=self.api_key, timeout_ms=max(self.timeout_ms, 20000))
+                resp = client.ocr.process(
+                    model=model,
+                    document={"type": "document_url", "document_url": document_url},
+                    table_format="markdown",
                 )
-            return MistralCallResult(
-                ok=True, model=model, trace_id=trace_id, latency_ms=ms,
-                data={"pages": len(pages), "markdown": full_text[:16000], "safety": safety},
-            )
-        except Exception as exc:  # noqa: BLE001
-            code = "MISTRAL_API_TIMEOUT" if "timeout" in str(exc).lower() else "MISTRAL_OCR_ERROR"
-            return MistralCallResult(
-                ok=False, model=model, trace_id=trace_id, latency_ms=int((time.perf_counter() - t0) * 1000),
-                data={}, error_code=code, error_detail=f"{type(exc).__name__}: {exc}", degraded=True,
-            )
+                ms = int((time.perf_counter() - t0) * 1000)
+                pages = [p.markdown for p in (resp.pages or [])]
+                full_text = "\n\n".join(pages)
+                cost = max(1, len(pages)) * OCR_COST_PER_PAGE_EUR + MODERATION_COST_PER_CALL_EUR
+                self._add_spend(cost)
+                safety = inspect_prompt_safety(full_text, api_key=self.api_key, context="passive_document", fail_closed=True)
+                if safety["blocked"]:
+                    if obs is not None:
+                        obs.update(level="WARNING", status_message=safety["reason_code"], output={"safety": safety})
+                    return MistralCallResult(
+                        ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                        latency_ms=ms, data={"safety": safety},
+                        error_code=safety["reason_code"],
+                        error_detail="OCR document quarantined by safety guardrail.",
+                        estimated_cost_eur=round(cost, 6), degraded=True,
+                    )
+                if obs is not None:
+                    obs.update(output={"pages": len(pages), "chars": len(full_text)}, cost_details={"total": round(cost, 6)})
+                return MistralCallResult(
+                    ok=True, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                    latency_ms=ms, data={"pages": len(pages), "markdown": full_text[:16000], "safety": safety},
+                    estimated_cost_eur=round(cost, 6),
+                )
+            except Exception as exc:  # noqa: BLE001
+                code = "MISTRAL_API_TIMEOUT" if "timeout" in str(exc).lower() else "MISTRAL_OCR_ERROR"
+                if obs is not None:
+                    obs.update(level="ERROR", status_message=f"{code}: {exc}")
+                return MistralCallResult(
+                    ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                    latency_ms=int((time.perf_counter() - t0) * 1000),
+                    data={}, error_code=code, error_detail=f"{type(exc).__name__}: {exc}", degraded=True,
+                )
 
     def transcribe_voice_note(
         self,
@@ -295,39 +475,64 @@ class MistralStackClient:
         language: str | None = None,
     ) -> MistralCallResult:
         model = "voxtral-mini-transcribe-3"
-        trace_id = self._new_trace_id()
-        blocked = self._check_budget_and_key(model, trace_id)
+        blocked = self._check_budget_and_key(model, self._new_trace_id())
         if blocked:
             return blocked
 
         t0 = time.perf_counter()
-        try:
-            from mistralai.client import Mistral
+        with _langfuse_observation(
+            name="amont.voice_handover",
+            as_type="tool",
+            model=model,
+            input_payload={"file_name": file_name, "bytes": len(audio_bytes), "language": language},
+            metadata={"context": "voice"},
+        ) as lf_ctx:
+            trace_id = lf_ctx["trace_id"]
+            trace_url = lf_ctx["trace_url"]
+            lf_ok = lf_ctx["connected"]
+            obs = lf_ctx["obs"]
+            try:
+                from mistralai.client import Mistral
 
-            client = Mistral(api_key=self.api_key, timeout_ms=max(self.timeout_ms, 20000))
-            kwargs: dict[str, Any] = {
-                "model": model,
-                "file": {"file_name": file_name, "content": audio_bytes},
-                "context_bias": context_bias or ["Génissiat", "Serre-Ponçon", "Villerest", "Vouglans", "Sénéchas", "Hub'Eau"],
-            }
-            if language:
-                kwargs["language"] = language
-            resp = client.audio.transcriptions.complete(**kwargs)
-            ms = int((time.perf_counter() - t0) * 1000)
-            text = resp.text or ""
-            safety = inspect_prompt_safety(text, api_key=self.api_key)
-            return MistralCallResult(
-                ok=not safety["blocked"],
-                model=model,
-                trace_id=trace_id,
-                latency_ms=ms,
-                data={"transcript": text, "safety": safety},
-                error_code="PROMPT_INJECTION_BLOCKED" if safety["blocked"] else "",
-                error_detail="Voice note flagged by safety guardrail." if safety["blocked"] else "",
-            )
-        except Exception as exc:  # noqa: BLE001
-            code = "MISTRAL_API_TIMEOUT" if "timeout" in str(exc).lower() else "MISTRAL_VOICE_ERROR"
-            return MistralCallResult(
-                ok=False, model=model, trace_id=trace_id, latency_ms=int((time.perf_counter() - t0) * 1000),
-                data={}, error_code=code, error_detail=f"{type(exc).__name__}: {exc}", degraded=True,
-            )
+                client = Mistral(api_key=self.api_key, timeout_ms=max(self.timeout_ms, 20000))
+                kwargs: dict[str, Any] = {
+                    "model": model,
+                    "file": {"file_name": file_name, "content": audio_bytes},
+                    "context_bias": context_bias or ["Génissiat", "Serre-Ponçon", "Villerest", "Vouglans", "Sénéchas", "Hub'Eau"],
+                }
+                if language:
+                    kwargs["language"] = language
+                resp = client.audio.transcriptions.complete(**kwargs)
+                ms = int((time.perf_counter() - t0) * 1000)
+                text = resp.text or ""
+                cost = VOICE_COST_PER_CALL_EUR + MODERATION_COST_PER_CALL_EUR
+                self._add_spend(cost)
+                safety = inspect_prompt_safety(text, api_key=self.api_key, context="voice", fail_closed=True)
+                if safety["blocked"]:
+                    text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+                    if obs is not None:
+                        obs.update(level="WARNING", status_message=safety["reason_code"], output={"transcript_sha256": text_sha, "safety": safety})
+                    return MistralCallResult(
+                        ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                        latency_ms=ms,
+                        data={"transcript": None, "redacted": True, "transcript_sha256": text_sha, "safety": safety},
+                        error_code=safety["reason_code"],
+                        error_detail="Voice note flagged and redacted by safety guardrail.",
+                        estimated_cost_eur=round(cost, 6), degraded=True,
+                    )
+                if obs is not None:
+                    obs.update(output={"transcript_chars": len(text)}, cost_details={"total": round(cost, 6)})
+                return MistralCallResult(
+                    ok=True, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                    latency_ms=ms, data={"transcript": text, "safety": safety},
+                    estimated_cost_eur=round(cost, 6),
+                )
+            except Exception as exc:  # noqa: BLE001
+                code = "MISTRAL_API_TIMEOUT" if "timeout" in str(exc).lower() else "MISTRAL_VOICE_ERROR"
+                if obs is not None:
+                    obs.update(level="ERROR", status_message=f"{code}: {exc}")
+                return MistralCallResult(
+                    ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                    latency_ms=int((time.perf_counter() - t0) * 1000),
+                    data={}, error_code=code, error_detail=f"{type(exc).__name__}: {exc}", degraded=True,
+                )

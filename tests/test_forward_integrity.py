@@ -135,20 +135,21 @@ class _FakeForecaster:
 
     def forecast_all_arms(self, target_arr: Any, **kwargs: Any) -> dict[str, Any]:
         type(self).last_kwargs = kwargs
+        horizon = int(kwargs.get("horizon", 12))
         last = float(np.nanmean(target_arr))
         out = {}
         for arm in ("PERSIST", "T_UNI", "T_METEO", "T_MULTI", "T_FULL"):
             steps = [
                 {"horizon_h": h, "q10": last * 0.9, "q50": last, "q90": last * 1.1,
                  "q10_conformal": last * 0.9, "q90_conformal": last * 1.1}
-                for h in range(1, 13)
+                for h in range(1, horizon + 1)
             ]
             out[arm] = {"model_id": f"fake/{arm}", "compute_ms": 0.1, "steps": steps}
         return out
 
 
 def _patch_live_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_meteo(lat: float, lon: float, grid_start: Any, n_hours: int, future_hours: int = 24) -> dict[str, np.ndarray]:
+    def fake_meteo(lat: float, lon: float, grid_start: Any, n_hours: int, future_hours: int = 36) -> dict[str, np.ndarray]:
         n = n_hours + future_hours
         return {k: np.linspace(0.0, 1.0, n) for k in ("precipitation", "snowfall", "temperature_2m")}
 
@@ -167,10 +168,10 @@ def test_live_worker_seals_only_steps_still_in_the_future(tmp_path: Path, monkey
     res = run_live_cycle(cfg, store, days=3)
 
     n_dams = len(load_dam_catalog(cfg.dams_config_path))
-    # The context ends at the last stored observation (now - 2 h): step 1 = now - 1 h and step 2 = the hour
-    # already running are elapsed when the seal is written, so 5 arms x 2 steps per dam are dropped.
-    assert res["skipped_already_elapsed"] == n_dams * 5 * 2
-    assert res["sealed_forecasts"] == n_dams * 5 * 10
+    # The grid closes at `now_hour - 1h`: step 1 (= the hour already running) is dropped,
+    # while lag-adapted raw_horizon=13 seals all 12 strictly future hours (now_hour + 1h .. +12h).
+    assert res["skipped_already_elapsed"] == n_dams * 5 * 1
+    assert res["sealed_forecasts"] == n_dams * 5 * 12
 
     with sqlite3.connect(cfg.sqlite_path) as c:
         rows = c.execute(
@@ -179,7 +180,8 @@ def test_live_worker_seals_only_steps_still_in_the_future(tmp_path: Path, monkey
             " AND o.grandeur = 'Q') AS last_obs FROM forecasts_sealed f"
         ).fetchall()
     assert rows and all(r[3] == "prospective" for r in rows)
-    assert min(r[4] for r in rows) == 3
+    assert min(r[4] for r in rows) == 2
+    assert max(r[4] for r in rows) == 13
     for _dam, target, created, _prov, h, issued, last_obs in rows:
         t = dt.datetime.fromisoformat(target.replace("Z", "+00:00"))
         assert t > dt.datetime.fromisoformat(created)

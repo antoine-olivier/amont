@@ -3,11 +3,13 @@
 What a seal proves, and what it does not:
 - The hash proves the content did not change after sealing (`verify_seal` detects any 1-bit edit).
 - `issued_at < target_time` is a check on the declared payload only.
-- Schema `amont-seal-v2` also hashes `sealed_at` (the writer's UTC clock) and `provenance`:
+- Schema `amont-seal-v2` also hashes `sealed_at` (the writer's UTC clock), `provenance`:
   `prospective` (sealed strictly before its target, enforced at seal time) or
-  `retrospective` (frozen-dataset replay, made after its target, never counted as forward).
-- A local clock cannot prove "before" to an outside reader. Only an external timestamp can
-  (see `ledger_digest` in `store.py`, meant to be published in a dated public commit).
+  `retrospective` (frozen-dataset replay, made after its target, never counted as forward),
+  and optionally the League of Entropy `drand` quicknet beacon (`drand_round`, `drand_randomness`)
+  providing a cryptographic not-before anchor.
+- A local clock alone cannot prove "before" to an outside reader. External anchoring combines
+  `drand` (not-before) + GitHub Actions Sigstore OIDC/Rekor (not-after + SLSA execution proof).
 - Payloads without `provenance` (schema v1, legacy) stay verifiable and are never counted as forward.
 """
 from __future__ import annotations
@@ -16,6 +18,8 @@ import datetime as dt
 import hashlib
 import json
 from typing import Any
+
+from amont.anchoring import drand_round_to_utc
 
 
 def canonicalize_forecast(
@@ -35,8 +39,10 @@ def canonicalize_forecast(
     meteo_is_live: bool,
     sealed_at: str | None = None,
     provenance: str | None = None,
+    drand_round: int | None = None,
+    drand_randomness: str | None = None,
 ) -> str:
-    payload = {
+    payload: dict[str, Any] = {
         "schema": "amont-seal-v2" if provenance else "amont-seal-v1",
         "dam_id": dam_id,
         "code_station": code_station,
@@ -55,6 +61,10 @@ def canonicalize_forecast(
     if provenance:
         payload["sealed_at"] = sealed_at
         payload["provenance"] = provenance
+    if drand_round is not None:
+        payload["drand_round"] = int(drand_round)
+    if drand_randomness:
+        payload["drand_randomness"] = str(drand_randomness).lower()
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -62,7 +72,10 @@ PROVENANCES = ("prospective", "retrospective")
 
 
 def _parse_utc(value: str) -> dt.datetime:
-    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError(f"Timestamp must include explicit UTC timezone: {value!r}")
+    return parsed.astimezone(dt.timezone.utc)
 
 
 def utc_now_iso() -> str:
@@ -98,21 +111,38 @@ def seal_forecast(**kwargs: Any) -> tuple[str, str]:
 
 
 def verify_seal(seal_id: str, payload_json: str) -> dict[str, Any]:
-    """Independently verify hash integrity and strict forward-in-time ordering."""
+    """Independently verify hash integrity, strict forward-in-time ordering, quantiles, and optional drand anchor."""
     recomputed = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
     hash_ok = recomputed == seal_id
     try:
         parsed = json.loads(payload_json)
-        issued = dt.datetime.fromisoformat(parsed["issued_at"].replace("Z", "+00:00"))
-        target = dt.datetime.fromisoformat(parsed["target_time"].replace("Z", "+00:00"))
+        issued = _parse_utc(parsed["issued_at"])
+        target = _parse_utc(parsed["target_time"])
         forward_ok = target > issued
         provenance = parsed.get("provenance")
         sealed_raw = parsed.get("sealed_at")
+        sealed_dt = _parse_utc(sealed_raw) if sealed_raw else None
         prospective = bool(
             provenance == "prospective"
-            and sealed_raw
-            and dt.datetime.fromisoformat(sealed_raw.replace("Z", "+00:00")) < target
+            and sealed_dt is not None
+            and sealed_dt < target
         )
+        q10, q50, q90 = float(parsed["q10"]), float(parsed["q50"]), float(parsed["q90"])
+        quantiles_ok = q10 <= q50 + 1e-4 and q50 <= q90 + 1e-4
+        drand_round = parsed.get("drand_round")
+        drand_randomness = parsed.get("drand_randomness")
+        drand_time_utc = None
+        drand_ok = True
+        if drand_round is not None:
+            drand_dt = drand_round_to_utc(int(drand_round))
+            drand_time_utc = drand_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+            # Not-before check: drand round must precede (or closely match within 60s skew) sealed_at, and precede target.
+            if sealed_dt is not None:
+                drand_ok = drand_dt <= sealed_dt + dt.timedelta(seconds=60) and drand_dt < target
+            else:
+                drand_ok = drand_dt < target
+        horizon_h = int(parsed["horizon_h"])
+        horizon_matches_delta = (target - issued) == dt.timedelta(hours=horizon_h)
     except Exception as exc:  # noqa: BLE001
         return {
             "valid": False,
@@ -120,13 +150,22 @@ def verify_seal(seal_id: str, payload_json: str) -> dict[str, Any]:
             "forward_order_ok": False,
             "error": f"invalid_payload: {exc}",
         }
+
+    # A prospective seal whose sealed_at is not strictly before target_time is invalid.
+    provenance_order_ok = (provenance != "prospective") or prospective
     return {
-        "valid": bool(hash_ok and forward_ok),
+        "valid": bool(hash_ok and forward_ok and provenance_order_ok and quantiles_ok and drand_ok),
         "hash_match": hash_ok,
         "forward_order_ok": forward_ok,
+        "quantiles_ok": quantiles_ok,
+        "horizon_matches_delta": horizon_matches_delta,
         "provenance": provenance or "legacy",
         "sealed_at": sealed_raw,
         "prospective": prospective,
+        "drand_round": drand_round,
+        "drand_randomness": drand_randomness,
+        "drand_time_utc": drand_time_utc,
+        "drand_not_before_ok": drand_ok,
         "seal_id": seal_id,
         "recomputed_sha256": recomputed,
         "issued_at": parsed["issued_at"],

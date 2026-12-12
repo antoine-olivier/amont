@@ -1,0 +1,16 @@
+# Cloud Build ignore list (strictly mirrors .dockerignore)
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+.git/
+.pytest_cache/
+__pycache__/
+*.pyc
+*.db
+*.db-shm
+*.db-wal
+*.log
+formal/.lake/
+live-ledger/

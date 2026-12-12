@@ -178,7 +178,7 @@ def _extract_bulletin_fields(b: dict[str, Any], sid: str) -> dict[str, Any]:
     }
 
 
-def fetch_vigicrues_snapshot(dams: list[dict[str, Any]]) -> dict[str, Any]:
+def fetch_vigicrues_snapshot(dams: list[dict[str, Any]], *, mistral_api_key: str = "") -> dict[str, Any]:
     """Pull live official Vigicrues station metadata, historical floods, and SPC vigilance bulletins."""
     client = _PoliteVigicruesClient(min_interval_s=1.0)
 
@@ -333,7 +333,12 @@ def fetch_vigicrues_snapshot(dams: list[dict[str, Any]]) -> dict[str, Any]:
         try:
             b = client.get_json(f"{VIGICRUES_BASE}/bulletin.json?CdEntVigiCru={sid}", timeout=15)
             parsed = _extract_bulletin_fields(b, sid)
-            safety = inspect_prompt_safety(parsed["raw_text"], api_key="")
+            safety = inspect_prompt_safety(
+                parsed["raw_text"],
+                api_key=mistral_api_key,
+                context="untrusted_bulletin",
+                fail_closed=bool(mistral_api_key),
+            )
             spc_cache[sid] = {
                 "spc_name": parsed["spc_name"],
                 "issued": parsed["issued"],

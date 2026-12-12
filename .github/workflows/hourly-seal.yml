@@ -1,0 +1,151 @@
+name: Amont Hourly Prospective Seal & Sigstore Anchor
+
+on:
+  schedule:
+    # Minute :07 UTC each hour (just after Hub'Eau closes the previous hourly bucket)
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      with_mistral_brief:
+        description: "Generate hourly EN+FR Mistral shift briefs (requires MISTRAL_API_KEY secret)"
+        required: false
+        default: "true"
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: amont-hourly-seal
+  cancel-in-progress: false
+
+jobs:
+  seal-and-anchor:
+    name: Forecast 10 French Dams & Anchor on Sigstore Rekor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout main repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Checkout or initialize orphan live-seals branch
+        shell: bash
+        run: |
+          git clone --depth 1 --branch live-seals "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" live-ledger 2>/dev/null || {
+            mkdir -p live-ledger
+            cd live-ledger
+            git init -b live-seals
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+            printf '# Amont Live Prospective Seals Ledger\n\nAppend-only hourly forecasts anchored with drand quicknet (not-before) and Sigstore OIDC/Rekor (not-after + SLSA provenance).\n' > README.md
+          }
+          cd live-ledger
+          git config user.name "amont-seal-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: repo/pyproject.toml
+
+      - name: Cache HuggingFace Timestral-123M weights (pinned revision)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-timestral-5a147287ad-v1
+
+      - name: Install Amont + CPU PyTorch + Timestral + Mistral stack
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch>=2.4.0"
+          pip install "git+https://github.com/mistralai/timestral.git"
+          pip install -e "./repo[mistral]"
+
+      - name: Install Sigstore cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Run hourly live forecast, drand beacon & Merkle JSONL export
+        id: run_worker
+        env:
+          AMONT_STORAGE: sqlite
+          AMONT_SQLITE_PATH: ${{ github.workspace }}/live-ledger/amont_live.db
+          HF_HUB_OFFLINE: "0"
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+          LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL || 'https://cloud.langfuse.com' }}
+          AMONT_MISTRAL_MONTHLY_CAP_EUR: "10.0"
+        shell: bash
+        run: |
+          BRIEF_FLAG=""
+          if [ -n "${MISTRAL_API_KEY}" ] && [ "${{ inputs.with_mistral_brief || 'true' }}" = "true" ]; then
+            BRIEF_FLAG="--with-mistral-brief"
+          fi
+          python -m amont.worker run-live \
+            --days 14 \
+            --export-dir "${{ github.workspace }}/live-ledger" \
+            ${BRIEF_FLAG} | tee worker_result.json
+          BATCH_ID=$(python -c 'import json; print(json.load(open("worker_result.json"))["batch_id"])')
+          N_SEALS=$(python -c 'import json; print(json.load(open("worker_result.json"))["sealed_forecasts"])')
+          echo "batch_id=${BATCH_ID}" >> "$GITHUB_OUTPUT"
+          echo "n_seals=${N_SEALS}" >> "$GITHUB_OUTPUT"
+
+      - name: Sign hourly seals & manifest keyless via Sigstore OIDC + Rekor
+        if: steps.run_worker.outputs.n_seals != '0'
+        shell: bash
+        run: |
+          BATCH_ID="${{ steps.run_worker.outputs.batch_id }}"
+          cd live-ledger
+          cosign sign-blob --yes \
+            --bundle "seals/${BATCH_ID}.jsonl.sigstore.json" \
+            "seals/${BATCH_ID}.jsonl"
+          cosign sign-blob --yes \
+            --bundle "seals/${BATCH_ID}.manifest.json.sigstore.json" \
+            "seals/${BATCH_ID}.manifest.json"
+          # Immediately verify our own Sigstore bundles against public Rekor before committing
+          cosign verify-blob \
+            --bundle "seals/${BATCH_ID}.jsonl.sigstore.json" \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/.*" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "seals/${BATCH_ID}.jsonl"
+          cosign verify-blob \
+            --bundle "seals/${BATCH_ID}.manifest.json.sigstore.json" \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/.*" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "seals/${BATCH_ID}.manifest.json"
+
+      - name: Emit GitHub SLSA Build Provenance Attestation
+        if: steps.run_worker.outputs.n_seals != '0'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            live-ledger/seals/${{ steps.run_worker.outputs.batch_id }}.jsonl
+            live-ledger/seals/${{ steps.run_worker.outputs.batch_id }}.manifest.json
+
+      - name: Offline cryptographic verification of full live-seals chain
+        shell: bash
+        run: |
+          python repo/scripts/verify_ledger.py live-ledger --repo "${{ github.repository }}"
+
+      - name: Commit & push immutable batch to live-seals branch
+        shell: bash
+        run: |
+          BATCH_ID="${{ steps.run_worker.outputs.batch_id }}"
+          N_SEALS="${{ steps.run_worker.outputs.n_seals }}"
+          cd live-ledger
+          # Keep git history slim: never commit the mutable SQLite WAL files, only append-only JSONL/manifests/bundles + snapshot
+          rm -f amont_live.db amont_live.db-shm amont_live.db-wal
+          git add README.md index.json latest_snapshot.json seals/
+          if git diff --cached --quiet; then
+            echo "No new seals to commit for ${BATCH_ID}"
+            exit 0
+          fi
+          git commit -m "seal(${BATCH_ID}): ${N_SEALS} prospective seals anchored via drand + Sigstore Rekor"
+          git push origin live-seals
