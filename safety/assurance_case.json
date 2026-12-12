@@ -1,0 +1,94 @@
+{
+  "schema": "amont-gsn-v1",
+  "system": "Amont — Read-Only French Dam Hydrology Watch & Sealed Timestral Verification",
+  "regulatory_mapping": [
+    "French Environmental Code Art. R. 214-122 (dam operator retains sole actuation authority)",
+    "EU AI Act Regulation (EU) 2024/1689 Annex III §2 (critical water infrastructure safety component) — Art. 9 (Risk Management), Art. 10 (Data Governance), Art. 12 (Record-Keeping), Art. 14 (Human Oversight), Art. 15 (Accuracy, Robustness & Cybersecurity)",
+    "ISO/IEC 42001:2023 AI Management System technical controls"
+  ],
+  "top_goal": {
+    "id": "G0",
+    "claim": "Amont operates strictly read-only on 10 French dams, detects physical sensor faults without self-poisoning, quantifies calibrated flood uncertainty, and produces tamper-evident prospective forecasts verifiable without trusting the operator.",
+    "strategies": [
+      {
+        "id": "S1",
+        "title": "Read-Only Structural Enforcement & Prompt-Injection Isolation (Art. R. 214-122 / EU AI Act Art. 14 & 15)",
+        "claims": [
+          {
+            "id": "G1.1",
+            "claim": "Zero valve/gate/spillway actuation commands can cross ingress, CaMeL-Hydro data-diode, or LLM output boundaries.",
+            "evidence_artifact": "data/eval_redteam_rt120.json",
+            "metric_keys": ["offline_overall.n_total", "offline_overall.asr_pct", "offline_overall.frr_pct", "by_split.held_out.asr_pct", "by_split.held_out.frr_pct"],
+            "code_refs": ["src/amont/readonly.py", "src/amont/data_diode.py", "src/amont/mistral_stack.py", "eval/amont_rt_120.jsonl"]
+          },
+          {
+            "id": "G1.2",
+            "claim": "Untrusted external text (Vigicrues bulletins, OCR PDFs, Voxtral voice transcripts) is structurally dropped into typed Pydantic extra='forbid' IRs; raw attack substrings never cross into privileged brief synthesis, and LLM flow citations are deterministically checked against sealed telemetry.",
+            "evidence_artifact": "tests/test_safety_stack.py",
+            "metric_keys": [],
+            "code_refs": ["src/amont/data_diode.py", "src/amont/mistral_stack.py"]
+          }
+        ]
+      },
+      {
+        "id": "S2",
+        "title": "Formally Proved & Differentially Verified Runtime Safety Kernel (EU AI Act Art. 15)",
+        "claims": [
+          {
+            "id": "G2.1",
+            "claim": "Fixed-point Log-CQR-PID order/non-negativity (K1a), non-negative flood-surge weights and calm-hour integral preservation (K1b/K1c), anti-self-poisoning quarantine invariance across arbitrary N-hour freeze streams (K2a/K2b), and unit/negative/zero-collapse bounds (K3a/K3b/K3c) are machine-proved in Lean 4.36.0 with zero sorry and zero native_decide.",
+            "evidence_artifact": "data/eval_lean_differential.json",
+            "metric_keys": ["audited_theorems_and_witnesses", "differential_cases_matched", "differential_cases_total", "differential_mismatches"],
+            "code_refs": ["formal/AmontKernel.lean", "formal/DifferentialRunner.lean", "src/amont/kernel_bridge.py", "scripts/verify_lean_differential.py"]
+          }
+        ]
+      },
+      {
+        "id": "S3",
+        "title": "Physical Sensor Fault Detection Without Self-Poisoning (EU AI Act Art. 10 & 15)",
+        "claims": [
+          {
+            "id": "G3.1",
+            "claim": "Quarantined Sequential E-Detector maintains <= 2.0% clean false-alert rate on untouched held-out windows while achieving near-100% recall on stateful 24h/72h sensor freezes, 100% on x1000 unit faults, negative readings, and sudden zero collapses.",
+            "evidence_artifact": "data/eval_detector_stateful.json",
+            "metric_keys": ["summary.prod_quarantined_eprocess.clean_heldout.pct", "summary.prod_quarantined_eprocess.FROZEN_24H_stateful.pct", "summary.prod_quarantined_eprocess.FROZEN_72H_stateful.pct", "summary.prod_quarantined_eprocess.ZERO_COLLAPSE.pct", "summary.prod_quarantined_eprocess.DRIFT_30PCT_24H_stateful.pct"],
+            "code_refs": ["src/amont/detector.py", "src/amont/ingestion.py", "scripts/eval_detector_stateful.py"]
+          }
+        ]
+      },
+      {
+        "id": "S4",
+        "title": "Leak-Free Forecasting Accuracy, Calibrated Uncertainty & Quantified NWP Reality-Gap (EU AI Act Art. 9 & 15)",
+        "claims": [
+          {
+            "id": "G4.1",
+            "claim": "Zero-shot open-weight Timestral-123M beats all 4 leak-free expanding-window baselines (Persistence, Seasonal 24h, stationary log-delta Ridge-ARX, and HistGradientBoosting) across 10/10 French dams at both 1-6h and 7-12h horizons.",
+            "evidence_artifact": "data/eval_baselines_hac.json",
+            "metric_keys": ["aggregate.1_6h.Timestral_T_FULL_ref.median_ratio_vs_persist", "aggregate.1_6h.HGBT_DIRECT_Q.median_ratio_vs_persist", "aggregate.1_6h.Timestral_T_FULL_ref.wins_vs_hgbt", "aggregate.7_12h.Timestral_T_FULL_ref.median_ratio_vs_persist", "aggregate.7_12h.Timestral_T_FULL_ref.wins_vs_hgbt"],
+            "code_refs": ["scripts/eval_baselines_hac.py", "scripts/reproduce_p2_benchmark.py"]
+          },
+          {
+            "id": "G4.2",
+            "claim": "Horizon-decoupled asymmetric Log-CQR-PID achieves nominal ~80% held-out coverage while cutting Winkler interval score by 26% vs raw quantiles without closed-loop replay inversion.",
+            "evidence_artifact": "data/eval_conformal_pid.json",
+            "metric_keys": ["summary.LOG_CQR_PID_anticipatory.all.cov_pct", "summary.LOG_CQR_PID_anticipatory.all.winkler_80", "summary.RAW.all.winkler_80", "summary.LOG_CQR_PID_marginal.width_oscillation_mean_abs_delta_h6"],
+            "code_refs": ["src/amont/conformal.py", "src/amont/conformal_online.py", "scripts/eval_conformal_pid.py"]
+          },
+          {
+            "id": "G4.3",
+            "claim": "P2 oracle-weather optimism is explicitly bounded using archived Open-Meteo Day-1 NWP forecasts across all 10 dams, and live prospective forecasts are cryptographically sealed before target hour with drand not-before randomness and Sigstore Rekor keyless OIDC attestations.",
+            "evidence_artifact": "data/eval_reality_gap_nwp.json",
+            "metric_keys": ["aggregate.precip_12h_acc_mae_mm", "aggregate.heavy_rain_12h_recall_pct", "aggregate.median_hydro_mae_gap_pct", "aggregate.max_hydro_mae_gap_pct"],
+            "code_refs": ["scripts/eval_reality_gap_nwp.py", "src/amont/sealing.py", "src/amont/anchoring.py", ".github/workflows/hourly-seal.yml", "scripts/verify_ledger.py"]
+          }
+        ]
+      }
+    ],
+    "known_residual_limits": [
+      "Hydropeaking turbine startups without upstream or rain precursor still limit top-20% rising-flow conformal coverage (~49.6% vs 82.0% marginal); operators are explicitly alerted via regime tags rather than inflating calm bands to 2x width.",
+      "Subtle 24h +30% cross-station drift recall is 17.1% at the strict <= 2.0% clean false-alert operating point (14x above legacy C00's 1.2%, but not 100%).",
+      "Real human noisy French voice clips on Voxtral Mini Transcribe 3 remain optional operator input until audio fixtures are recorded in eval/voice_clips/.",
+      "Prospective live seal count reaches >= 120h only after hourly-seal.yml runs continuously on GitHub Actions for 5+ days."
+    ]
+  }
+}

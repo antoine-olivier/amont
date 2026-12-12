@@ -46,6 +46,9 @@ jobs:
       - name: Run AMONT-RT-120 red-team & CaMeL-Hydro safety benchmark
         run: python scripts/run_redteam_eval.py
 
+      - name: Verify zero-drift audit manifest, SAFETY_CASE.md and README.md
+        run: python -m amont.audit_pack --verify-brief
+
       - name: Verify zero leaked secrets or hardcoded local paths
         run: python scripts/check_repo_hygiene.py
 

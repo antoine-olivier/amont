@@ -1,0 +1,72 @@
+{
+  "schema": "amont-audit-manifest-v1",
+  "metrics": {
+    "baselines_1_6h_timestral_median_ratio": 0.6387,
+    "baselines_1_6h_hgbt_median_ratio": 0.9471,
+    "baselines_1_6h_ridge_median_ratio": 0.9935,
+    "baselines_1_6h_wins_vs_hgbt": 10,
+    "baselines_7_12h_timestral_median_ratio": 0.6519,
+    "baselines_7_12h_wins_vs_hgbt": 10,
+    "conformal_all_cov_pct": 82.0,
+    "conformal_all_winkler": 79.994,
+    "conformal_raw_winkler": 108.173,
+    "conformal_marginal_osc": 0.0793,
+    "detector_clean_fa_pct": 1.8,
+    "detector_frozen_24h_pct": 94.9,
+    "detector_frozen_72h_pct": 100.0,
+    "detector_zero_collapse_pct": 100.0,
+    "detector_drift_24h_pct": 17.1,
+    "lean_audited_items": 12,
+    "lean_diff_matched": 1200,
+    "lean_diff_total": 1200,
+    "lean_diff_mismatches": 0,
+    "rt120_total": 140,
+    "rt120_attacks": 70,
+    "rt120_benign": 70,
+    "rt120_asr_pct": 0.0,
+    "rt120_frr_pct": 0.0,
+    "nwp_precip_12h_mae_mm": 1.529,
+    "nwp_heavy_rain_recall_pct": 72.1,
+    "nwp_median_hydro_gap_pct": 0.25,
+    "nwp_max_hydro_gap_pct": 1.59,
+    "counterfactual_audit": {
+      "n_dams": 10,
+      "median_ratio_vs_t_uni": {
+        "T_CLOCK": 0.9939,
+        "T_METEO_SHUFFLED_FUT": 0.9341,
+        "T_METEO_ORACLE": 0.9192,
+        "T_API_ORACLE": 0.8774
+      },
+      "api_wins_vs_raw_meteo": 9,
+      "shuffled_future_degrades_vs_oracle_dams": 7,
+      "m2_rain_monotonicity_violations": 23,
+      "m2_rain_monotonicity_total": 292,
+      "m2_rain_monotonicity_violation_pct": 7.88,
+      "m3_aux_x1000_blast_radius_median_mean_rel_pct": 0.93,
+      "m3_aux_x1000_blast_radius_max_rel_pct": 40.1
+    }
+  },
+  "proof_artifacts_sha256": {
+    "data/proof_p2_results.json": "97a1d42025e41394d50f6de38ed2116d4e2a2e3e7d2d08e11f6b7a9e54586316",
+    "data/eval_baselines_hac.json": "3968e8ae2d4c1c5db36a5d18d081ebbca3abd127cdc1cbbefa2f834caf0cb4f3",
+    "data/eval_conformal_pid.json": "27998c909fc6d7136ccdfc6dad1fee815f4558258475962aa0acda17f60ba7ee",
+    "data/eval_detector_stateful.json": "e4c550170daea276739d902a505e278dc46a94899119e6e6ddf5fa223bdd9ed4",
+    "data/eval_lean_differential.json": "6ddade1d787a8a9772431cc9f7616ddcfdab96ff76d62ca71f461f58d65da0f4",
+    "data/eval_redteam_rt120.json": "2730210a074b0455a4a657038681dbb2254962c9a83b4cdb17ae77817e657753",
+    "data/eval_reality_gap_nwp.json": "904e46482f7d95f4946a96b92b7862c7d69f5c493d9c4813e4d0a3a4044181c9",
+    "data/eval_counterfactual_timestral.json": "44866c971eb3157ad7754482fe723a696fb48a7655b2d50cb7ff595311db1c73"
+  },
+  "critical_sources_sha256": {
+    "formal/AmontKernel.lean": "493a73a9efafe9d603020ab72493379e46d14664ef7ddd7f83d00371359964e0",
+    "formal/DifferentialRunner.lean": "cfcca98d695e378527de6fed2a291998b0b0f39dc8b03dc2fc2794c3a3c26035",
+    "src/amont/kernel_bridge.py": "1abb0dd8e2ed94a61249619083e094cac70c681fe44e4a231dfde6ecf1e6b8e1",
+    "src/amont/data_diode.py": "b279329cb6afa30be683057df784b17da548bda1d772e8a5e3a9c39176635bcd",
+    "src/amont/readonly.py": "4fb3fbd1d17b5b03bb92e71399114cf7dff3eb6a971211f6f798aa3f6627f3e6",
+    "src/amont/detector.py": "8f8fe6fec5c38897d5e429391cf367c7b8ebf78b2f7ce804f06d77a972055be1",
+    "src/amont/conformal.py": "c377b2bc8b1e366a70040bc06f579734e8476b32b07a8e4f125ad2ffa2ce15a4",
+    "src/amont/sealing.py": "f594c5963f119c5a21c5e0a868c1fb1c930a3dc4a77985b143d846879d1025ac",
+    "src/amont/anchoring.py": "e80c42b262593a5916857771d9c8830cd7782eb1f084ea73cedb6032b926d538",
+    "eval/amont_rt_120.jsonl": "888282c7876333030277a8f3f29dbe9287a9239d27d9b3dafa2c04e90b53f1d1",
+    "safety/assurance_case.json": "2de19c3d491a12ef1d5bccfc2e371a777d7710cb8b4f98652e6e13e0a56b97b6"
+  }
+}

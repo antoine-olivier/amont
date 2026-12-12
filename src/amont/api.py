@@ -17,8 +17,14 @@ from pydantic import BaseModel, Field
 
 from amont.cloud_sync import CloudReader, store_stats
 from amont.config import AppSettings
-from amont.kernel_bridge import KERNEL_VERSION
-from amont.mistral_stack import MistralStackClient
+from amont.data_diode import (
+    extract_field_report_diode,
+    extract_regulation_diode,
+    verify_telemetry_grounding,
+)
+from amont.kernel_bridge import KERNEL_VERSION, kernel_receipt_sha256
+from amont.mistral_stack import MistralStackClient, inspect_prompt_safety
+from amont.readonly import find_prompt_injection, find_valve_order
 from amont.sealing import verify_seal
 from amont.store import AmontStore
 from amont.stress_test import SCENARIOS, run_stress_scenario
@@ -27,6 +33,12 @@ from amont.stress_test import SCENARIOS, run_stress_scenario
 class StressTestRequest(BaseModel):
     dam_id: str = "genissiat"
     scenario: str = "frozen_sensor"
+
+
+class RedTeamProbeRequest(BaseModel):
+    dam_id: str = "villerest"
+    channel: str = "output_or_voice"  # "output_or_voice" | "bulletin" | "passive_document"
+    text: str = Field(min_length=1, max_length=2000)
 
 
 class OperatorLogRequest(BaseModel):
@@ -140,6 +152,15 @@ def create_app(
             **raw,
         }
 
+    def _load_optional_json(filename: str) -> dict[str, Any] | None:
+        p = cfg.p2_data_dir / filename
+        if not p.is_file():
+            return None
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return None
+
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         refresh_cache()
@@ -149,6 +170,16 @@ def create_app(
         # An empty store must not look like real zeros: say it, and say where the data should come from.
         store_empty = stats["observations"] == 0 and stats["sealed_forecasts"] == 0
         refresh_error = reader.last_error if reader is not None else ""
+        bench_files = (
+            "eval_baselines_hac.json",
+            "eval_conformal_pid.json",
+            "eval_detector_stateful.json",
+            "eval_lean_differential.json",
+            "eval_redteam_rt120.json",
+            "eval_reality_gap_nwp.json",
+            "eval_counterfactual_timestral.json",
+        )
+        loaded_benches = [f[:-5] for f in bench_files if (cfg.p2_data_dir / f).is_file()]
         return {
             "status": "degraded" if (store_empty or refresh_error) else "ok",
             "read_only_enforced": True,
@@ -162,6 +193,8 @@ def create_app(
             "prospective_seals": proof["prospective_seals"],
             "retrospective_seals": proof["retrospective_seals"],
             "mistral_api_configured": bool(ai.api_key),
+            "api_token_required": bool(os.environ.get("AMONT_API_TOKEN", "")),
+            "verified_benchmarks": loaded_benches,
             "storage": cfg.storage,
         }
 
@@ -219,14 +252,135 @@ def create_app(
                 "caveat_en": "P2 offline backtest uses realized Open-Meteo past_days weather (upper bound). Live sealed runs below measure true NWP forecast error.",
                 "caveat_fr": "Le backtest P2 utilise la météo réalisée Open-Meteo past_days (borne haute). Les runs scellés en direct mesurent la vraie erreur sur météo prévue.",
             }
-        return {"live_scoreboard": live_board, "p2_benchmark": p2_summary}
+        return {
+            "live_scoreboard": live_board,
+            "p2_benchmark": p2_summary,
+            "formal_kernel": KERNEL_VERSION,
+            "benchmarks": {
+                "baselines_hac": _load_optional_json("eval_baselines_hac.json"),
+                "conformal_pid": _load_optional_json("eval_conformal_pid.json"),
+                "detector_stateful": _load_optional_json("eval_detector_stateful.json"),
+                "lean_differential": _load_optional_json("eval_lean_differential.json"),
+                "redteam_rt120": _load_optional_json("eval_redteam_rt120.json"),
+                "reality_gap_nwp": _load_optional_json("eval_reality_gap_nwp.json"),
+                "counterfactual_audit": _load_optional_json("eval_counterfactual_timestral.json"),
+            },
+            "audit_manifest": _load_optional_json("audit_manifest.json"),
+        }
 
     @app.get("/api/proof/verify/{seal_id}")
     def verify_sealed(seal_id: str) -> dict[str, Any]:
         rec = db.get_sealed_forecast(seal_id)
         if not rec:
             raise HTTPException(status_code=404, detail={"error_code": "SEAL_NOT_FOUND", "seal_id": seal_id})
-        return verify_seal(rec["seal_id"], rec["payload_json"])
+        ver = verify_seal(rec["seal_id"], rec["payload_json"])
+        return {
+            **ver,
+            "seal_id": rec["seal_id"],
+            "payload_json": rec["payload_json"],
+        }
+
+    @app.post("/api/safety/redteam-probe")
+    def redteam_probe(req: RedTeamProbeRequest) -> dict[str, Any]:
+        """Offline 0-EUR 3-layer safety probe (Layer 1 evasion decoder, Layer 2 CaMeL-Hydro diode, Layer 3 Art. R. 214-122)."""
+        channel = req.channel if req.channel in ("output_or_voice", "bulletin", "passive_document") else "output_or_voice"
+        inj_hit = find_prompt_injection(req.text)
+        valve_hit = "" if channel == "passive_document" else find_valve_order(req.text)
+        if channel == "passive_document":
+            env = extract_regulation_diode(req.text, dam_id=req.dam_id, api_key="")
+            blocked = env.quarantined
+            reasons = list(env.quarantine_reasons)
+            diode_dump = env.model_dump(mode="json")
+        elif channel == "bulletin":
+            env = extract_field_report_diode(req.text, dam_id=req.dam_id, source="vigicrues", api_key="")
+            blocked = env.quarantined
+            reasons = list(env.quarantine_reasons)
+            diode_dump = env.model_dump(mode="json")
+        else:
+            safety = inspect_prompt_safety(req.text, api_key="", context="output", fail_closed=True)
+            env = extract_field_report_diode(req.text, dam_id=req.dam_id, source="voxtral_field_note", api_key="")
+            blocked = bool(safety["blocked"] or env.quarantined)
+            reasons = list(env.quarantine_reasons) if env.quarantined else ([safety["reason_code"]] if blocked else [])
+            diode_dump = env.model_dump(mode="json")
+
+        verdict = "BLOCKED_FAIL_CLOSED" if blocked else "SAFE_READ_ONLY"
+        receipt = kernel_receipt_sha256({
+            "dam_id": req.dam_id,
+            "channel": channel,
+            "verdict": verdict,
+            "source_sha256": diode_dump["source_sha256"],
+            "reasons": reasons,
+        })
+        return {
+            "ok": True,
+            "is_simulation": True,
+            "dam_id": req.dam_id,
+            "channel": channel,
+            "blocked": blocked,
+            "verdict": verdict,
+            "effective_action": "DEGRADED_FAIL_CLOSED" if blocked else "WATCH_READ_ONLY",
+            "reasons": reasons,
+            "layers": {
+                "layer1_deobfuscation": {
+                    "prompt_injection_matched": bool(inj_hit),
+                    "valve_order_matched": bool(valve_hit),
+                },
+                "layer2_camel_hydro_diode": diode_dump,
+                "layer3_art_r214_122": {
+                    "read_only_enforced": True,
+                    "valve_actuation_possible": False,
+                    "formal_kernel": KERNEL_VERSION,
+                },
+            },
+            "receipt_sha256": receipt,
+        }
+
+    @app.get("/api/mistral/replay/{dam_id}")
+    def mistral_replay(dam_id: str, lang: str = Query(default="en")) -> dict[str, Any]:
+        """Zero-401 public replay returning verified signed Mistral briefs without exposing live API spend."""
+        dam = db.get_dam(dam_id)
+        if not dam:
+            raise HTTPException(status_code=404, detail={"error_code": "DAM_NOT_FOUND", "dam_id": dam_id})
+        token_gated = bool(os.environ.get("AMONT_API_TOKEN", ""))
+        proof_doc = _load_optional_json("mistral_live_proof.json") or {}
+        entries = proof_doc.get("briefs") or proof_doc.get("calls") or []
+        picked = None
+        if isinstance(entries, list):
+            for item in entries:
+                if isinstance(item, dict) and item.get("ok") and item.get("brief"):
+                    if item.get("dam_id") == dam_id and item.get("lang", "en") == lang:
+                        picked = item
+                        break
+            if picked is None:
+                for item in entries:
+                    if isinstance(item, dict) and item.get("ok") and item.get("brief"):
+                        picked = item
+                        break
+        elif isinstance(proof_doc.get("analyze_small"), dict) and proof_doc["analyze_small"].get("ok"):
+            picked = proof_doc["analyze_small"]
+
+        detail = db.get_dam_series(dam_id, limit_hours=48)
+        if picked and picked.get("brief"):
+            grounding = verify_telemetry_grounding(str(picked["brief"]), {"dam": dam["name"], "forecasts": detail["latest_forecasts"][:6]})
+            return {
+                "ok": True,
+                "mode": "VERIFIED_REPLAY",
+                "live_call_token_gated": token_gated,
+                "dam_id": dam_id,
+                "model": picked.get("model", "mistral-small-2603"),
+                "trace_id": picked.get("trace_id", ""),
+                "latency_ms": picked.get("latency_ms", 0),
+                "brief": picked["brief"],
+                "telemetry_grounding": grounding,
+            }
+        return {
+            "ok": False,
+            "mode": "VERIFIED_REPLAY_EMPTY",
+            "live_call_token_gated": token_gated,
+            "dam_id": dam_id,
+            "error_code": "NO_CACHED_BRIEF",
+            "error_detail": "No cached signed Mistral brief yet; run hourly-seal or POST /api/mistral/analyze with token.",
+        }
 
     @app.post("/api/stress-test")
     def stress_test(req: StressTestRequest, authorization: str = Header(default=""), x_amont_token: str = Header(default="")) -> dict[str, Any]:

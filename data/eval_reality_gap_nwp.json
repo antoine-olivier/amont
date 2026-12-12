@@ -1,0 +1,140 @@
+{
+  "eval": "EVAL-5-open-meteo-previous-runs-reality-gap",
+  "source_api": "https://previous-runs-api.open-meteo.com/v1/forecast",
+  "window_utc": "2026-11-07..2026-12-05",
+  "n_dams": 10,
+  "aggregate": {
+    "precip_hourly_mae_mmh": 0.2136,
+    "precip_12h_acc_mae_mm": 1.529,
+    "temp_2m_mae_c": 0.704,
+    "heavy_rain_12h_6mm_tp": 792,
+    "heavy_rain_12h_6mm_fp": 223,
+    "heavy_rain_12h_6mm_fn": 307,
+    "heavy_rain_12h_recall_pct": 72.1,
+    "heavy_rain_12h_csi_pct": 59.9,
+    "median_hydro_mae_gap_pct": 0.25,
+    "max_hydro_mae_gap_pct": 1.59
+  },
+  "per_dam": [
+    {
+      "dam_id": "genissiat",
+      "name": "Génissiat",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.2935,
+      "precip_hourly_bias_mmh": -0.1562,
+      "precip_12h_acc_mae_mm": 2.397,
+      "temp_2m_mae_c": 0.794,
+      "hydro_mae_oracle": 90.9282,
+      "hydro_mae_nwp_day1": 92.3723,
+      "hydro_mae_gap_pct": 1.59
+    },
+    {
+      "dam_id": "vouglans",
+      "name": "Vouglans",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.2681,
+      "precip_hourly_bias_mmh": -0.0466,
+      "precip_12h_acc_mae_mm": 1.9,
+      "temp_2m_mae_c": 0.544,
+      "hydro_mae_oracle": 35.7415,
+      "hydro_mae_nwp_day1": 35.7143,
+      "hydro_mae_gap_pct": -0.08
+    },
+    {
+      "dam_id": "villerest",
+      "name": "Villerest",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.1043,
+      "precip_hourly_bias_mmh": 0.0264,
+      "precip_12h_acc_mae_mm": 0.95,
+      "temp_2m_mae_c": 0.907,
+      "hydro_mae_oracle": 5.5773,
+      "hydro_mae_nwp_day1": 5.578,
+      "hydro_mae_gap_pct": 0.01
+    },
+    {
+      "dam_id": "serre_poncon",
+      "name": "Serre-Ponçon",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.2747,
+      "precip_hourly_bias_mmh": -0.0106,
+      "precip_12h_acc_mae_mm": 1.814,
+      "temp_2m_mae_c": 0.634,
+      "hydro_mae_oracle": 2.9128,
+      "hydro_mae_nwp_day1": 2.9459,
+      "hydro_mae_gap_pct": 1.14
+    },
+    {
+      "dam_id": "senechas",
+      "name": "Sénéchas",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.2086,
+      "precip_hourly_bias_mmh": -0.0299,
+      "precip_12h_acc_mae_mm": 1.493,
+      "temp_2m_mae_c": 0.812,
+      "hydro_mae_oracle": 1.886,
+      "hydro_mae_nwp_day1": 1.9088,
+      "hydro_mae_gap_pct": 1.21
+    },
+    {
+      "dam_id": "bort_les_orgues",
+      "name": "Bort-les-Orgues",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.2542,
+      "precip_hourly_bias_mmh": -0.1157,
+      "precip_12h_acc_mae_mm": 1.897,
+      "temp_2m_mae_c": 0.565,
+      "hydro_mae_oracle": 1.7342,
+      "hydro_mae_nwp_day1": 1.7307,
+      "hydro_mae_gap_pct": -0.21
+    },
+    {
+      "dam_id": "naussac",
+      "name": "Naussac",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.1263,
+      "precip_hourly_bias_mmh": -0.0473,
+      "precip_12h_acc_mae_mm": 0.86,
+      "temp_2m_mae_c": 0.765,
+      "hydro_mae_oracle": 0.3361,
+      "hydro_mae_nwp_day1": 0.3405,
+      "hydro_mae_gap_pct": 1.3
+    },
+    {
+      "dam_id": "sarrans",
+      "name": "Sarrans",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.2234,
+      "precip_hourly_bias_mmh": 0.0249,
+      "precip_12h_acc_mae_mm": 1.781,
+      "temp_2m_mae_c": 0.694,
+      "hydro_mae_oracle": 59.0613,
+      "hydro_mae_nwp_day1": 58.9355,
+      "hydro_mae_gap_pct": -0.21
+    },
+    {
+      "dam_id": "panneciere",
+      "name": "Pannecière",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.1772,
+      "precip_hourly_bias_mmh": -0.0151,
+      "precip_12h_acc_mae_mm": 0.927,
+      "temp_2m_mae_c": 0.749,
+      "hydro_mae_oracle": 0.4204,
+      "hydro_mae_nwp_day1": 0.4223,
+      "hydro_mae_gap_pct": 0.45
+    },
+    {
+      "dam_id": "guerledan",
+      "name": "Guerlédan",
+      "valid_precip_hours": 696,
+      "precip_hourly_mae_mmh": 0.2057,
+      "precip_hourly_bias_mmh": 0.0468,
+      "precip_12h_acc_mae_mm": 1.274,
+      "temp_2m_mae_c": 0.573,
+      "hydro_mae_oracle": 0.2387,
+      "hydro_mae_nwp_day1": 0.2388,
+      "hydro_mae_gap_pct": 0.05
+    }
+  ]
+}

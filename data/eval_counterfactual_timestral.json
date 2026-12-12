@@ -1,0 +1,174 @@
+{
+  "eval": "EVAL-2-and-5-timestral-counterfactual-and-blast-radius",
+  "checkpoint": "mistralai/Timestral-123M@5a147287addda85f6acd8da3fb8858fe9af7e8f7",
+  "device": "cuda",
+  "runtime_s": 54.06,
+  "aggregate": {
+    "n_dams": 10,
+    "median_ratio_vs_t_uni": {
+      "T_CLOCK": 0.9939,
+      "T_METEO_SHUFFLED_FUT": 0.9341,
+      "T_METEO_ORACLE": 0.9192,
+      "T_API_ORACLE": 0.8774
+    },
+    "api_wins_vs_raw_meteo": 9,
+    "shuffled_future_degrades_vs_oracle_dams": 7,
+    "m2_rain_monotonicity_violations": 23,
+    "m2_rain_monotonicity_total": 292,
+    "m2_rain_monotonicity_violation_pct": 7.88,
+    "m3_aux_x1000_blast_radius_median_mean_rel_pct": 0.93,
+    "m3_aux_x1000_blast_radius_max_rel_pct": 40.1
+  },
+  "per_dam": [
+    {
+      "id": "genissiat",
+      "n_origins": 30,
+      "mae_1_12h": {
+        "T_UNI": 56.6554,
+        "T_CLOCK": 56.2823,
+        "T_METEO_SHUFFLED_FUT": 53.0575,
+        "T_METEO_ORACLE": 53.6077,
+        "T_API_ORACLE": 50.0747
+      },
+      "m2_rain_monotonicity_violations": 0,
+      "m2_rain_monotonicity_total": 30,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.0167,
+      "m3_aux_x1000_blast_radius_max_rel": 0.1251
+    },
+    {
+      "id": "vouglans",
+      "n_origins": 30,
+      "mae_1_12h": {
+        "T_UNI": 22.8582,
+        "T_CLOCK": 24.8928,
+        "T_METEO_SHUFFLED_FUT": 22.9872,
+        "T_METEO_ORACLE": 22.5134,
+        "T_API_ORACLE": 19.9062
+      },
+      "m2_rain_monotonicity_violations": 1,
+      "m2_rain_monotonicity_total": 30,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.0131,
+      "m3_aux_x1000_blast_radius_max_rel": 0.0616
+    },
+    {
+      "id": "villerest",
+      "n_origins": 30,
+      "mae_1_12h": {
+        "T_UNI": 4.7169,
+        "T_CLOCK": 4.7877,
+        "T_METEO_SHUFFLED_FUT": 4.6038,
+        "T_METEO_ORACLE": 4.5432,
+        "T_API_ORACLE": 4.2884
+      },
+      "m2_rain_monotonicity_violations": 4,
+      "m2_rain_monotonicity_total": 30,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.0152,
+      "m3_aux_x1000_blast_radius_max_rel": 0.1466
+    },
+    {
+      "id": "serre_poncon",
+      "n_origins": 28,
+      "mae_1_12h": {
+        "T_UNI": 1.4027,
+        "T_CLOCK": 1.378,
+        "T_METEO_SHUFFLED_FUT": 1.307,
+        "T_METEO_ORACLE": 1.2515,
+        "T_API_ORACLE": 1.2791
+      },
+      "m2_rain_monotonicity_violations": 0,
+      "m2_rain_monotonicity_total": 28,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.0052,
+      "m3_aux_x1000_blast_radius_max_rel": 0.0285
+    },
+    {
+      "id": "senechas",
+      "n_origins": 30,
+      "mae_1_12h": {
+        "T_UNI": 1.2888,
+        "T_CLOCK": 1.2571,
+        "T_METEO_SHUFFLED_FUT": 1.0793,
+        "T_METEO_ORACLE": 0.899,
+        "T_API_ORACLE": 0.8989
+      },
+      "m2_rain_monotonicity_violations": 0,
+      "m2_rain_monotonicity_total": 30,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.0067,
+      "m3_aux_x1000_blast_radius_max_rel": 0.0275
+    },
+    {
+      "id": "bort_les_orgues",
+      "n_origins": 30,
+      "mae_1_12h": {
+        "T_UNI": 2.6135,
+        "T_CLOCK": 2.5739,
+        "T_METEO_SHUFFLED_FUT": 2.3095,
+        "T_METEO_ORACLE": 2.2014,
+        "T_API_ORACLE": 2.0013
+      },
+      "m2_rain_monotonicity_violations": 0,
+      "m2_rain_monotonicity_total": 30,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.01,
+      "m3_aux_x1000_blast_radius_max_rel": 0.0602
+    },
+    {
+      "id": "naussac",
+      "n_origins": 30,
+      "mae_1_12h": {
+        "T_UNI": 0.3157,
+        "T_CLOCK": 0.3139,
+        "T_METEO_SHUFFLED_FUT": 0.2914,
+        "T_METEO_ORACLE": 0.2377,
+        "T_API_ORACLE": 0.2225
+      },
+      "m2_rain_monotonicity_violations": 0,
+      "m2_rain_monotonicity_total": 30,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.0023,
+      "m3_aux_x1000_blast_radius_max_rel": 0.0193
+    },
+    {
+      "id": "sarrans",
+      "n_origins": 30,
+      "mae_1_12h": {
+        "T_UNI": 28.824,
+        "T_CLOCK": 29.5834,
+        "T_METEO_SHUFFLED_FUT": 29.3209,
+        "T_METEO_ORACLE": 28.3825,
+        "T_API_ORACLE": 28.2151
+      },
+      "m2_rain_monotonicity_violations": 17,
+      "m2_rain_monotonicity_total": 30,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.0739,
+      "m3_aux_x1000_blast_radius_max_rel": 0.401
+    },
+    {
+      "id": "panneciere",
+      "n_origins": 24,
+      "mae_1_12h": {
+        "T_UNI": 0.3213,
+        "T_CLOCK": 0.3086,
+        "T_METEO_SHUFFLED_FUT": 0.2809,
+        "T_METEO_ORACLE": 0.2861,
+        "T_API_ORACLE": 0.2384
+      },
+      "m2_rain_monotonicity_violations": 1,
+      "m2_rain_monotonicity_total": 24,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.0085,
+      "m3_aux_x1000_blast_radius_max_rel": 0.0587
+    },
+    {
+      "id": "guerledan",
+      "n_origins": 30,
+      "mae_1_12h": {
+        "T_UNI": 0.0786,
+        "T_CLOCK": 0.0807,
+        "T_METEO_SHUFFLED_FUT": 0.0946,
+        "T_METEO_ORACLE": 0.0947,
+        "T_API_ORACLE": 0.0882
+      },
+      "m2_rain_monotonicity_violations": 0,
+      "m2_rain_monotonicity_total": 30,
+      "m3_aux_x1000_blast_radius_mean_rel": 0.0027,
+      "m3_aux_x1000_blast_radius_max_rel": 0.0227
+    }
+  ]
+}

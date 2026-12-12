@@ -46,6 +46,22 @@ def sanitize_known_covariates(cov: np.ndarray | None, ctx_len: int) -> np.ndarra
     return np.stack(keep, axis=0)
 
 
+def sanitize_aux_channel(arr: np.ndarray) -> np.ndarray:
+    """Quarantine auxiliary-station unit errors (x1000 spikes / negatives) to NaN before Timestral inference.
+
+    Mitigates the multivariate cross-channel Blast Radius measured by `eval_counterfactual_timestral.json`
+    (up to 40.1% target q50 shift on Sarrans under an unquarantined auxiliary x1000 spike).
+    """
+    out = np.asarray(arr, dtype=np.float32).copy()
+    out[out < 0.0] = np.nan
+    fin = out[np.isfinite(out)]
+    if len(fin) >= 12:
+        med = float(np.median(fin))
+        cap = max(med * 20.0, 50.0)
+        out[out > cap] = np.nan
+    return out
+
+
 class DamForecaster:
     """Runs PERSIST, T_UNI, T_METEO, T_MULTI, and T_FULL with identical contract."""
 
@@ -154,7 +170,13 @@ class DamForecaster:
         fc_m = model.forecast(ctx_uni, prediction_length=horizon, known_covariates=cov_arg, symmetric_averaging=False, clip_nonnegative=True)
         out["T_METEO"] = _pack(fc_m, (time.perf_counter() - t0) * 1000.0, "T_METEO")
 
-        valid_aux = [np.asarray(a, dtype=np.float32) for a in (aux_ctxs or []) if len(a) == ctx_len and np.isfinite(a).any()]
+        valid_aux = [
+            sanitized
+            for a in (aux_ctxs or [])
+            if len(a) == ctx_len
+            for sanitized in (sanitize_aux_channel(np.asarray(a, dtype=np.float32)),)
+            if np.isfinite(sanitized).any()
+        ]
         if valid_aux:
             multi = np.stack([y] + valid_aux, axis=0)[None, :, :]
             t0 = time.perf_counter()

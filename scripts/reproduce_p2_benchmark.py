@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,8 @@ from typing import Any
 import numpy as np
 
 APP_ROOT = Path(__file__).resolve().parents[1]
+if str(APP_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(APP_ROOT / "src"))
 
 from amont.forecaster import compute_antecedent_precipitation_index, sanitize_known_covariates  # noqa: E402
 
@@ -54,6 +57,37 @@ def load_timestral(model_id: str, revision: str, device: str | None, local_files
         local_files_only=local_files_only,
     )
     return model, dev
+
+
+def summarize_counterfactual_audit(audit_results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute 10-dam aggregate counterfactual ratios, monotonicity & blast-radius summary."""
+    ratios: dict[str, list[float]] = {k: [] for k in ("T_CLOCK", "T_METEO_SHUFFLED_FUT", "T_METEO_ORACLE", "T_API_ORACLE")}
+    api_wins_vs_meteo = 0
+    shuf_worse_than_oracle = 0
+    m2_viol = sum(int(d["m2_rain_monotonicity_violations"]) for d in audit_results)
+    m2_tot = sum(int(d["m2_rain_monotonicity_total"]) for d in audit_results)
+    blast_means = [float(d["m3_aux_x1000_blast_radius_mean_rel"]) for d in audit_results if d["m3_aux_x1000_blast_radius_mean_rel"] is not None]
+    blast_maxes = [float(d["m3_aux_x1000_blast_radius_max_rel"]) for d in audit_results if d["m3_aux_x1000_blast_radius_max_rel"] is not None]
+    for d in audit_results:
+        m = d["mae_1_12h"]
+        u = float(m["T_UNI"])
+        for k in ratios:
+            ratios[k].append(float(m[k]) / max(u, 1e-9))
+        if float(m["T_API_ORACLE"]) < float(m["T_METEO_ORACLE"]):
+            api_wins_vs_meteo += 1
+        if float(m["T_METEO_SHUFFLED_FUT"]) > float(m["T_METEO_ORACLE"]):
+            shuf_worse_than_oracle += 1
+    return {
+        "n_dams": len(audit_results),
+        "median_ratio_vs_t_uni": {k: round(float(np.median(v)), 4) for k, v in ratios.items()},
+        "api_wins_vs_raw_meteo": api_wins_vs_meteo,
+        "shuffled_future_degrades_vs_oracle_dams": shuf_worse_than_oracle,
+        "m2_rain_monotonicity_violations": m2_viol,
+        "m2_rain_monotonicity_total": m2_tot,
+        "m2_rain_monotonicity_violation_pct": round(100.0 * m2_viol / max(1, m2_tot), 2),
+        "m3_aux_x1000_blast_radius_median_mean_rel_pct": round(100.0 * float(np.median(blast_means)), 2) if blast_means else 0.0,
+        "m3_aux_x1000_blast_radius_max_rel_pct": round(100.0 * float(np.max(blast_maxes)), 2) if blast_maxes else 0.0,
+    }
 
 
 def run_benchmark(
@@ -266,6 +300,7 @@ def run_benchmark(
             "checkpoint": f"{model_id}@{revision}",
             "device": dev,
             "runtime_s": round(time.perf_counter() - t0_all, 2),
+            "aggregate": summarize_counterfactual_audit(audit_results),
             "per_dam": audit_results,
         }
 
