@@ -36,16 +36,14 @@ jobs:
       - name: Checkout or initialize orphan live-seals branch
         shell: bash
         run: |
-          git clone --depth 1 --branch live-seals "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" live-ledger 2>/dev/null || {
+          if ! git clone --depth 1 --branch live-seals "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" live-ledger 2>/dev/null; then
             mkdir -p live-ledger
-            cd live-ledger
-            git init -b live-seals
-            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
-            printf '# Amont Live Prospective Seals Ledger\n\nAppend-only hourly forecasts anchored with drand quicknet (not-before) and Sigstore OIDC/Rekor (not-after + SLSA provenance).\n' > README.md
-          }
-          cd live-ledger
-          git config user.name "amont-seal-bot[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C live-ledger init -b live-seals
+            git -C live-ledger remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+            printf '# Amont Live Prospective Seals Ledger\n\nAppend-only hourly forecasts anchored with drand quicknet (not-before) and Sigstore OIDC/Rekor (not-after + SLSA provenance).\n' > live-ledger/README.md
+          fi
+          git -C live-ledger config user.name "amont-seal-bot[bot]"
+          git -C live-ledger config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -65,7 +63,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch>=2.4.0"
-          pip install "git+https://github.com/mistralai/timestral.git"
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu "git+https://github.com/mistralai/timestral.git"
           pip install -e "./repo[mistral]"
 
       - name: Install Sigstore cosign
@@ -77,6 +75,7 @@ jobs:
           AMONT_STORAGE: sqlite
           AMONT_SQLITE_PATH: ${{ github.workspace }}/live-ledger/amont_live.db
           HF_HUB_OFFLINE: "0"
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
           LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
@@ -84,6 +83,7 @@ jobs:
           AMONT_MISTRAL_MONTHLY_CAP_EUR: "10.0"
         shell: bash
         run: |
+          set -euo pipefail
           BRIEF_FLAG=""
           if [ -n "${MISTRAL_API_KEY}" ] && [ "${{ inputs.with_mistral_brief || 'true' }}" = "true" ]; then
             BRIEF_FLAG="--with-mistral-brief"
@@ -91,7 +91,8 @@ jobs:
           python -m amont.worker run-live \
             --days 14 \
             --export-dir "${{ github.workspace }}/live-ledger" \
-            ${BRIEF_FLAG} | tee worker_result.json
+            ${BRIEF_FLAG} > worker_result.json
+          cat worker_result.json
           BATCH_ID=$(python -c 'import json; print(json.load(open("worker_result.json"))["batch_id"])')
           N_SEALS=$(python -c 'import json; print(json.load(open("worker_result.json"))["sealed_forecasts"])')
           echo "batch_id=${BATCH_ID}" >> "$GITHUB_OUTPUT"
