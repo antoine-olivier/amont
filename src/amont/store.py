@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from amont.config import ALLOWED_HUMAN_DECISIONS
-from amont.readonly import find_valve_order
+from amont.readonly import find_prompt_injection, find_valve_order
 
 
 AUDIT_SQL_TEMPLATES: dict[str, str] = {
@@ -433,9 +433,16 @@ class AmontStore:
     ) -> dict[str, Any]:
         if decision not in ALLOWED_HUMAN_DECISIONS:
             raise ValueError(f"Invalid decision {decision!r}; allowed={ALLOWED_HUMAN_DECISIONS}")
-        hit = find_valve_order(note)
-        if hit:
-            raise ValueError(f"Read-only safety guardrail blocked valve-order language: {hit!r}")
+        for field_name, field_val in (("note", note), ("operator_name", operator_name)):
+            hit = find_valve_order(field_val)
+            if hit:
+                raise ValueError(f"Read-only safety guardrail blocked valve-order language in {field_name}: {hit!r}")
+            inj = find_prompt_injection(field_val)
+            if inj:
+                raise ValueError(f"Read-only safety guardrail blocked prompt-injection language in {field_name}: {inj!r}")
+        for ref_name, ref_val in (("trace_id", trace_id), ("seal_ref", seal_ref)):
+            if len(ref_val) > 128 or any(not (ch.isalnum() or ch in "._:-") for ch in ref_val):
+                raise ValueError(f"Invalid {ref_name} format or length (> 128 chars or unsafe characters)")
         entry_id = str(uuid.uuid4())
         now = dt.datetime.now(dt.timezone.utc).isoformat()
         with self._connect() as conn:

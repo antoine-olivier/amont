@@ -47,7 +47,12 @@ CRITICAL_SOURCE_FILES = (
     "src/amont/conformal_online.py",
     "src/amont/sealing.py",
     "src/amont/anchoring.py",
+    "src/amont/api.py",
+    "src/amont/mistral_stack.py",
     "scripts/verify_ledger.py",
+    "scripts/merge_candidate_batch.py",
+    ".github/workflows/hourly-seal.yml",
+    "tests/test_safety_stack.py",
     "eval/amont_rt_120.jsonl",
     "safety/assurance_case.json",
 )
@@ -67,11 +72,22 @@ def _sha256_file(path: Path) -> str:
 
 
 def _get_nested(obj: dict[str, Any], dotted: str) -> Any:
+    """Resolve dotted metric paths safely even when dict keys contain literal dots (e.g. `0.5pct`)."""
     cur: Any = obj
-    for part in dotted.split("."):
-        if isinstance(cur, dict) and part in cur:
-            cur = cur[part]
-        else:
+    rem = dotted
+    while rem:
+        if not isinstance(cur, dict):
+            return None
+        if rem in cur:
+            return cur[rem]
+        matched = False
+        for k in sorted(cur.keys(), key=len, reverse=True):
+            if rem.startswith(k + "."):
+                cur = cur[k]
+                rem = rem[len(k) + 1:]
+                matched = True
+                break
+        if not matched:
             return None
     return cur
 
@@ -221,12 +237,21 @@ def render_safety_case(root: Path = APP_ROOT, manifest: dict[str, Any] | None = 
         lines.append("")
         for cl in strat["claims"]:
             art = cl["evidence_artifact"]
-            art_hash = mf["proof_artifacts_sha256"].get(art, "code-verified")
+            art_hash = (
+                (mf.get("proof_artifacts_sha256") or {}).get(art)
+                or (mf.get("critical_sources_sha256") or {}).get(art)
+                or "code-verified"
+            )
             lines.append(f"- **`{cl['id']}`**: {cl['claim']}")
             lines.append(f"  - Evidence: `{art}` (SHA-256: `{art_hash[:16]}`)")
             if cl["metric_keys"] and (root / art).is_file() and art.endswith(".json"):
                 art_obj = json.loads((root / art).read_text(encoding="utf-8"))
-                pairs = [f"`{k}={_get_nested(art_obj, k)}`" for k in cl["metric_keys"]]
+                pairs = []
+                for k in cl["metric_keys"]:
+                    val = _get_nested(art_obj, k)
+                    if val is None:
+                        raise KeyError(f"Unresolved safety-case metric key {k!r} in {art}")
+                    pairs.append(f"`{k}={val}`")
                 lines.append(f"  - Measured: {', '.join(pairs)}")
             lines.append(f"  - Implementation: {', '.join(f'`{c}`' for c in cl['code_refs'])}")
         lines.append("")
@@ -285,8 +310,8 @@ def render_readme_metrics_block(root: Path = APP_ROOT, manifest: dict[str, Any] 
         f"- **Overall (`all`):** coverage **`{m['conformal_ant_all_cov_pct']}%`** (vs `{m['conformal_raw_all_cov_pct']}%` raw) at **`{m['conformal_ant_all_width_ratio']}x`** median width, matched `h=6` width oscillation **`{m['conformal_ant_osc_h6']}`** (`{m['conformal_marg_osc_h6']}` for marginal variant). Disclosed trade-off: overall Winkler is `{m['conformal_ant_all_winkler']}` vs `{m['conformal_raw_all_winkler']}` raw because raw Timestral already over-covers calm hours (`86.8%`).",
         "",
         "### 3. Persisted Quarantined Page-CUSUM & Variance-Ratio Detector (`detector.py`, `data/eval_detector_stateful.json`)",
-        "Strict held-out `hours 336..672` (`277` clean windows + `3,360` dam-hours continuous stateful replay with persisted `QuarantineState` and frozen calibration anchors):",
-        f"- **Clean false-alert rate:** **`{m['detector_clean_fa_pct']}%`** per window (`{m['detector_continuous_episodes_per_dam_week']}` distinct alert episodes per dam-week in continuous stateful replay).",
+        "Strict held-out `hours 336..672` (`277` clean windows + `3,360` hourly worker ticks continuous stateful replay with persisted `QuarantineState`, Schmitt-trigger hysteresis, and frozen calibration anchors):",
+        f"- **Clean false-alert rate:** **`{m['detector_clean_fa_pct']}%`** per window (`{m['detector_continuous_episodes_per_dam_week']}` distinct alert episodes per dam-week at true 1 h worker cadence).",
         f"- **Freezes (exact & noisy):** 24 h exact **`{m['detector_frozen_24h_pct']}%`**, 72 h exact **`{m['detector_frozen_72h_pct']}%`**, 72 h with `0.5%` Gaussian noise **`{m['detector_frozen_72h_noise_pct']}%`**, 72 h with `±0.02` jitter **`{m['detector_frozen_72h_jitter_pct']}%`**.",
         f"- **Prolonged `×2` steps & gradual drift (anti-self-poisoning):** `×2` step at 24 h **`{m['detector_step_x2_24h_pct']}%`**, 48 h **`{m['detector_step_x2_48h_pct']}%`**, 168 h **`{m['detector_step_x2_168h_pct']}%`**; slow `+0.4%/h` 240 h drift **`{m['detector_slow_drift_240h_pct']}%`**; subtle 24 h `+30%` drift **`{m['detector_drift_24h_30pct']}%`** (disclosed residual limit).",
         f"- **Sudden `0.0` collapse, `×1000` unit spike & negative discharge:** **`{m['detector_zero_collapse_pct']}%`** each.",
@@ -317,9 +342,25 @@ def verify_brief(root: Path = APP_ROOT) -> tuple[bool, list[str]]:
         return False, ["Missing data/audit_manifest.json (run `python -m amont.audit_pack --build`)"]
     manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
 
-    # 1. Verify every proof & critical source SHA-256 matches disk exactly
-    for section in ("proof_artifacts_sha256", "critical_sources_sha256"):
-        for rel, expected_sha in manifest.get(section, {}).items():
+    # 1. Verify required proof artifacts & critical sources are ALL present in manifest (blocks T2/T2b key deletion!)
+    proof_map = manifest.get("proof_artifacts_sha256")
+    source_map = manifest.get("critical_sources_sha256")
+    if not isinstance(proof_map, dict):
+        errors.append("MANIFEST_MISSING_SECTION:proof_artifacts_sha256")
+        proof_map = {}
+    if not isinstance(source_map, dict):
+        errors.append("MANIFEST_MISSING_SECTION:critical_sources_sha256")
+        source_map = {}
+    for req in REQUIRED_PROOF_ARTIFACTS:
+        if req not in proof_map:
+            errors.append(f"MANIFEST_MISSING_REQUIRED_PROOF:{req}")
+    for req in CRITICAL_SOURCE_FILES:
+        if req not in source_map:
+            errors.append(f"MANIFEST_MISSING_CRITICAL_SOURCE:{req}")
+
+    # Verify every listed SHA-256 matches disk exactly
+    for section_map in (proof_map, source_map):
+        for rel, expected_sha in section_map.items():
             p = root / rel
             if not p.is_file():
                 errors.append(f"MISSING_FILE:{rel}")
@@ -351,6 +392,8 @@ def verify_brief(root: Path = APP_ROOT) -> tuple[bool, list[str]]:
         for bad in FORBIDDEN_STALE_STRINGS:
             if bad in sc_disk:
                 errors.append(f"SAFETY_CASE_FORBIDDEN_STALE:{bad}")
+        if "=None" in sc_disk:
+            errors.append("SAFETY_CASE_CONTAINS_UNRESOLVED_NONE")
 
     # 4. Byte-for-byte equality on README.md delimited verified-metrics block (blocks R11!)
     readme_p = root / "README.md"

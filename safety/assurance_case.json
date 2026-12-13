@@ -86,11 +86,11 @@
     ],
     "known_residual_limits": [
       "Deterministic text filtering (readonly.py) is defense-in-depth, not a universal semantic barrier against arbitrary unseen paraphrases or unsupported languages; the structural Art. R. 214-122 guarantee is the architectural absence of any actuator/SCADA interface.",
-      "The Lean 4.36.0 kernel proves properties of the fixed-point automaton and clamp/bound functions under sensor flags computed by unproved Python statistics in detector.py.",
+      "The Lean 4.36.0 kernel proves properties of the fixed-point automaton and clamp/bound functions under sensor flags computed by unproved Python statistics in detector.py; during the pre-detection delay window before an alert trips, healthy updates can partially shift the clean baseline.",
       "Single 28-day post-release retrospective window (2026-11-07..2026-12-05) with local tabular baselines trained on 8-26 days per dam; multi-season evaluation accumulates via the live prospective ledger.",
       "In the top-15% rising flood regime, raw Timestral-123M T_FULL (0.8087) roughly ties HGBT (0.8068) and Ridge (0.8090) on pooled MAE; protective Log-CQR-PID improves rising Winkler (-13.6%) at a modest overall Winkler trade-off (63.24 vs 58.41 raw) because raw Timestral already over-covers calm hours (86.8%).",
-      "Subtle 24h +30% cross-station drift recall is 5.8% at the 4.0% window / 0.50 episodes-per-dam-week false-alert operating point (while prolonged x2 steps reach 60-70% at 48-168h without self-poisoning).",
-      "Live ledger maturity (2026-12-13): 1 initial batch (2026-12-13T00Z, 600 prospective seals, 0 realized scores yet) is verified offline; >= 120h of scheduled hourly runs are required before reporting live prospective scoreboards.",
+      "Subtle 24h +30% cross-station drift recall is 3.1% at the 2.5% clean-window / 0.45 hourly-cadence episodes-per-dam-week operating point (while prolonged x2 steps reach 60-70% at 48-168h without post-quarantine self-poisoning).",
+      "Live ledger maturity (2026-12-13): 2 initial batches (2026-12-13T00Z + 2026-12-13T01Z, 1,200 prospective seals, 0 realized scores yet) are verified offline via Sigstore TUF + drand BLS12-381; >= 120h of scheduled hourly runs (cron :23 UTC) are required before reporting live prospective scoreboards.",
       "Real human noisy French voice clips on Voxtral Mini Transcribe 3 remain optional operator input until audio fixtures are recorded in eval/voice_clips/."
     ]
   }

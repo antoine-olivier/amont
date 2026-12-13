@@ -505,12 +505,16 @@ def check_dam_sensors(
         thr_3h = float(anchor_keep["thr_3h"])
         thr_sust = float(anchor_keep["thr_sust"])
         lrv_sig = float(anchor_keep["lrv_sig"])
-        anc_end = max(0, n - min(n, 240))
+        anc_end = int(anchor_keep.get("anc_end", max(0, n - min(n, 240))))
+        anc_end = max(0, min(anc_end, o_start))
     else:
-        # Early clean calibration anchor: excludes trailing 168h when n >= 360 (or trailing 72h when n >= 216),
-        # NEVER recenters on trailing 48h!
-        if n >= 360:
+        # Smooth, monotonically non-decreasing early clean calibration anchor (zero backward jump!):
+        # Uses a 72h clean buffer up to n=432, then holds anc_end=360 while the buffer ramps smoothly
+        # from 72h to 168h (n=432..528), then tracks n-168 (full 168h buffer for n >= 528).
+        if n > 528:
             anc_end = n - 168
+        elif n > 432:
+            anc_end = 360
         elif n >= 216:
             anc_end = n - 72
         else:
@@ -636,20 +640,37 @@ def check_dam_sensors(
                 s_pos = max(0.0, s_pos + z_t - k_drift)
                 s_neg = max(0.0, s_neg - z_t - k_drift)
             max_cusum = max(s_pos, s_neg)
-            tail_abs = float(np.mean(np.abs(win_res[-3:])))
-            sust_24 = abs(float(np.median(mon_res[-24:]))) if len(mon_res) >= 12 else abs(float(np.mean(win_res[-3:])))
-            inst_hit = tail_abs > thr_3h
-            cusum_hit = (max_cusum >= cusum_threshold) and (sust_24 > thr_sust)
+            tail_abs = abs(float(np.mean(win_res[-3:])))
+            sust_24 = abs(float(np.median(mon_res[-24:]))) if len(mon_res) >= 12 else tail_abs
+            sust_24_prev = (
+                abs(float(np.median(mon_res[-25:-1])))
+                if len(mon_res) >= 13
+                else sust_24
+            )
+            # 2-hour same-sign persistence on instantaneous drift + Schmitt-trigger hysteresis on CUSUM
+            # prevents 1-hour hydropeaking boundary chatter (eliminates chattering episodes on hourly cadence)
+            # while keeping full recall on persistent 24h-240h sensor steps & drifts.
+            two_h_consistent = (
+                (win_res[-1] * win_res[-2] > 0.0)
+                and min(abs(win_res[-1]), abs(win_res[-2])) > 0.65 * thr_3h
+            )
+            inst_hit = (tail_abs > thr_3h) and two_h_consistent
+            if anomaly_open:
+                cusum_hit = (max_cusum >= cusum_threshold * 0.85) and (sust_24 > thr_sust * 0.85)
+            else:
+                cusum_hit = (max_cusum >= cusum_threshold) and (sust_24 > thr_sust) and (sust_24_prev > thr_sust)
 
             candidate_anchor = {
                 "pairs": pairs_models,
                 "thr_3h": round(thr_3h, 5),
                 "thr_sust": round(thr_sust, 5),
                 "lrv_sig": round(lrv_sig, 5),
+                "anc_end": int(anc_end),
             }
             if inst_hit or cusum_hit:
-                # Freeze anchor (keep prior clean anchor if one existed; else lock this clean pre-fault anchor)
-                frozen_out = anchor_keep if anchor_keep.get("pairs") else candidate_anchor
+                # Freeze the EXACT clean pre-fault anchor that triggered quarantine (when already open, keep it frozen;
+                # when newly entering quarantine, lock `candidate_anchor` to prevent period-2 anchor-swap chatter!).
+                frozen_out = anchor_keep if anomaly_open else candidate_anchor
                 return _stamp_kernel(
                     SensorCheckResult(
                         status="SUSPECT_SENSOR",

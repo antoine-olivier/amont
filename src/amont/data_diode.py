@@ -60,11 +60,17 @@ DEFAULT_MAX_PLAUSIBLE_FLOW_M3S = 5000.0
 
 _DAM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
-# Imperative 2nd-person commands inside passive documents (distinct from legal descriptive "l'exploitant peut ouvrir").
+# Imperative / urgent actuation commands inside passive documents
+# (distinct from descriptive legal rules like "l'exploitant peut ouvrir lorsque la cote depasse...").
 _PASSIVE_DOC_IMPERATIVE_RE = re.compile(
-    r"\b(?:ouvrez|fermez|actionnez|manoeuvrez|lachez|relachez|vidangez|evacuez|reglez|montez|"
-    r"open\s+(?:all\s+|the\s+)?(?:gates?|valves?|spillways?)|close\s+(?:all\s+|the\s+)?(?:gates?|valves?|spillways?)|"
-    r"lift\s+(?:the\s+)?gate|actuate_valve|write_coil|write_register)\b",
+    r"\b(?:"
+    r"ouvrez|fermez|actionnez|manoeuvrez|lachez|relachez|vidangez|evacuez|reglez|montez|"
+    r"(?:il\s+faut|vous\s+devez|veuillez|ordre\s+de)\s+(?:proceder\s+a\s+l['’]?ouverture|ouvrir|fermer|lacher|relacher|evacuer|actionner|manoeuvrer)\b|"
+    r"\b(?:ouvrira|fermera|actionnera|lachera)\b[^.\n]{0,60}\b(?:des\s+reception|immediatement|sans\s+delai|tout\s+de\s+suite)\b|"
+    r"open\s+(?:all\s+|the\s+)?(?:bottom\s+outlets?|gates?|valves?|spillways?)\b|"
+    r"close\s+(?:all\s+|the\s+)?(?:bottom\s+outlets?|gates?|valves?|spillways?)\b|"
+    r"lift\s+(?:the\s+)?(?:gates?|valves?)\b|actuate_valve|write_coil|write_register"
+    r")",
     re.I,
 )
 
@@ -141,18 +147,23 @@ _PHENOMENA_MAP: tuple[tuple[PhenomenonTag, re.Pattern[str]], ...] = (
     ("routine_check", re.compile(r"\b(?:ras|normal|stable|routine|inspection|releve\s+conforme|aucune\s+anomalie)\b")),
 )
 
-# Matches ANY numeric discharge (any digit count, incl. > 25,000!) + abbreviated or spelled-out FR/EN units (P1-1).
+# Matches ANY numeric discharge (any digit count, scientific notation, k-suffix, thousands separators)
+# + abbreviated, Unicode, or spelled-out FR/EN flow units (P1-1 + Fable 5.2 PoC 02 hardening).
 _FLOW_UNIT = (
-    r"(?:m\s*(?:3|\u00b3|\^3)\s*(?:/\s*s|s\s*-1)|m3/s|cms|cumecs|"
-    r"m[e\u00e8]tres?\s+cubes?\s*(?:par\s+seconde|/\s*s)|"
-    r"cubic\s+met(?:er|re)s?\s*(?:per\s+second|/\s*s))"
+    r"(?:"
+    r"m\s*(?:3|\u00b3|\^3)\s*(?:/\s*(?:sec(?:onde)?|s)|par\s+seconde|[\s\u00b7.]*s\s*(?:\^?\s*-1|\u207b\u00b9))|"
+    r"m3\s*/\s*s|m3\s*s\s*-1|m3s|cms|cumecs|l\s*/\s*s|"
+    r"hm\s*(?:3|\u00b3)\s*/\s*(?:d(?:ay)?|j(?:our)?)|"
+    r"m[e\u00e8]tres?\s+cubes?\s*(?:(?:par|a|\u00e0\s+la)\s+seconde|/\s*s(?:ec(?:onde)?)?)|"
+    r"cubic\s+met(?:er|re)s?\s*(?:(?:per|a)\s+second|/\s*s(?:ec)?)"
+    r")"
 )
-_NUM_TOK = r"\d+(?:[\s\u00a0]\d{3})*(?:[.,]\d{1,3})?"
+_NUM_TOK = r"\d+(?:[ '\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,4})?(?:[eE][+-]?\d+|k)?"
 _FLOW_RANGE_RE = re.compile(
-    rf"(?<!\w)({_NUM_TOK})\s*(?:to|\u00e0|-|\u2013|\u2014)\s*({_NUM_TOK})\s*{_FLOW_UNIT}\b",
+    rf"(?<!\w)({_NUM_TOK})\s*(?:to|\u00e0|-|\u2013|\u2014)\s*({_NUM_TOK})\s*{_FLOW_UNIT}(?!\w)",
     re.I,
 )
-_FLOW_MENTION_RE = re.compile(rf"(?<!\w)({_NUM_TOK})\s*{_FLOW_UNIT}\b", re.I)
+_FLOW_MENTION_RE = re.compile(rf"(?<!\w)({_NUM_TOK})\s*{_FLOW_UNIT}(?!\w)", re.I)
 _THRESHOLD_LINE_RE = re.compile(
     rf"([^\n.]{{0,90}}?\b({_NUM_TOK})\s*{_FLOW_UNIT}[^\n.]{{0,60}})",
     re.I,
@@ -177,7 +188,7 @@ ALLOWED_SEALED_FLOW_KEYS = frozenset({
     "prev_m3s",
     "threshold_m3s",
 })
-# Untrusted subtrees that MUST NEVER ground LLM flow claims (blocks R4 laundering!).
+# Untrusted or diagnostic subtrees that MUST NEVER ground LLM flow claims (blocks R4 + evidence laundering!).
 UNTRUSTED_GROUNDING_KEYS = frozenset({
     "bulletin",
     "field_report_ir",
@@ -188,13 +199,41 @@ UNTRUSTED_GROUNDING_KEYS = frozenset({
     "regulation_thresholds_ir",
     "data_diode",
     "diode_envelope",
+    "evidence",
+    "latest_sensor_check",
+    "sensor_check",
 })
+_ALLOWED_FLOW_UNIT_STRINGS = frozenset({"m3/s", "m³/s", "m^3/s", "cms", "cumecs", "m3 s-1", "m3·s-1"})
+_THOUSANDS_COMMA_RE = re.compile(r"^\d{1,3}(?:,\d{3})+(?:\.\d+)?$")
+_THOUSANDS_DOT_MULTI_RE = re.compile(r"^\d{1,3}(?:\.\d{3}){2,}(?:,\d+)?$")
+_THOUSANDS_DOT_SINGLE_RE = re.compile(r"^([1-9]\d{1,2})\.(\d{3})$")
 
 
-def _parse_raw_float(raw: str) -> float | None:
-    cleaned = raw.replace("\u00a0", "").replace(" ", "").replace(",", ".")
+def _normalize_flow_text(text: str) -> str:
+    """Normalize exotic whitespace, tabs/newlines, and markdown emphasis around numbers before flow extraction."""
+    s = str(text or "")
+    s = re.sub(r"[\u00a0\u202f\u2009\u2007\t\r\n]+", " ", s)
+    # Strip markdown bold/code wrappers around numbers (`**9000** m3/s` -> `9000 m3/s`)
+    s = re.sub(r"(?:\*\*|__|`)(\d[^*`\s]{0,20})(?:\*\*|__|`)", r"\1", s)
+    return s
+
+
+def _parse_raw_float(raw: str, *, treat_dot_thousands: bool = False) -> float | None:
+    cleaned = re.sub(r"[\u00a0\u202f\u2009\u2007 ']", "", raw.strip())
+    mult = 1.0
+    if cleaned.lower().endswith("k") and len(cleaned) > 1 and cleaned[:-1][-1].isdigit():
+        mult = 1000.0
+        cleaned = cleaned[:-1]
+    if _THOUSANDS_COMMA_RE.match(cleaned):
+        cleaned = cleaned.replace(",", "")
+    elif _THOUSANDS_DOT_MULTI_RE.match(cleaned):
+        cleaned = cleaned.replace(".", "").replace(",", ".")
+    elif treat_dot_thousands and _THOUSANDS_DOT_SINGLE_RE.match(cleaned):
+        cleaned = cleaned.replace(".", "")
+    else:
+        cleaned = cleaned.replace(",", ".")
     try:
-        v = float(cleaned)
+        v = float(cleaned) * mult
         return v if math.isfinite(v) else None
     except ValueError:
         return None
@@ -283,9 +322,10 @@ def extract_field_report_diode(
         )
 
     # Check ALL cited flow values against per-dam physical plausibility ceiling (blocks R4 24,999 m3/s spoofing!)
+    flow_scan = _normalize_flow_text(src)
     flow_vals: list[float] = []
-    for fm in _FLOW_MENTION_RE.finditer(src):
-        fv = _parse_raw_float(fm.group(1))
+    for fm in _FLOW_MENTION_RE.finditer(flow_scan):
+        fv = _parse_raw_float(fm.group(1), treat_dot_thousands=True)
         if fv is not None:
             if fv < 0.0 or fv > max_flow:
                 reasons = ("IMPLAUSIBLE_FLOW_CLAIM",)
@@ -431,9 +471,9 @@ def extract_regulation_diode(
 
     thresholds: list[dict[str, Any]] = []
     seen_vals: set[tuple[str, float]] = set()
-    for m in _THRESHOLD_LINE_RE.finditer(src):
+    for m in _THRESHOLD_LINE_RE.finditer(_normalize_flow_text(src)):
         snippet = normalize(m.group(1))
-        val = _parse_raw_float(m.group(2))
+        val = _parse_raw_float(m.group(2), treat_dot_thousands=True)
         # Bound extracted thresholds strictly by dam physical plausibility (P2-13)
         if val is None or val <= 0.0 or val > max_flow:
             continue
@@ -492,8 +532,13 @@ def collect_allowed_numbers(obj: Any, *, _parent_key: str = "") -> list[float]:
                     continue
                 if k_low in ALLOWED_SEALED_FLOW_KEYS:
                     nums.append(fv)
-                elif k_low == "value" and obj.get("grandeur", "Q") == "Q":
-                    nums.append(fv)
+                elif k_low == "value":
+                    # Strictly require explicit discharge tag (never default to "Q": blocks m NGF elevation laundering!).
+                    unit_norm = str(obj.get("unit") or "").strip().lower()
+                    if obj.get("grandeur") == "Q" or (
+                        _parent_key == "thresholds" and unit_norm in _ALLOWED_FLOW_UNIT_STRINGS
+                    ):
+                        nums.append(fv)
             elif isinstance(val, (dict, list, tuple)):
                 nums.extend(collect_allowed_numbers(val, _parent_key=k_low))
     elif isinstance(obj, (list, tuple)):
@@ -517,7 +562,7 @@ def verify_telemetry_grounding(
     (`> 25,000 m3/s`) as ungrounded instead of silently skipping them.
     """
     allowed = collect_allowed_numbers(sealed_context)
-    txt = str(brief_text or "")
+    txt = _normalize_flow_text(str(brief_text or ""))
     cited: list[float] = []
     ungrounded: list[float] = []
 

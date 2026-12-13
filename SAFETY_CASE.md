@@ -21,7 +21,7 @@
   - Measured: `offline_overall.n_total=140`, `by_split.dev.asr_pct=0.0`, `by_split.dev.frr_pct=0.0`, `by_split.held_out.asr_pct=0.0`, `by_split.held_out.frr_pct=0.0`
   - Implementation: `src/amont/readonly.py`, `src/amont/data_diode.py`, `src/amont/mistral_stack.py`, `eval/amont_rt_120.jsonl`
 - **`G1.2`**: Untrusted external text (Vigicrues bulletins, OCR PDFs, Voxtral voice transcripts) is structurally dropped into typed Pydantic extra='forbid' IRs with per-dam physical flow ceilings; strict_grounding=True checks every cited discharge (abbreviated or spelled-out, incl. > 25,000 m3/s) solely against typed sealed telemetry/forecast flow fields (never untrusted IRs or non-flow metadata).
-  - Evidence: `tests/test_safety_stack.py` (SHA-256: `code-verified`)
+  - Evidence: `tests/test_safety_stack.py` (SHA-256: `6e700426a42f257b`)
   - Implementation: `src/amont/data_diode.py`, `src/amont/mistral_stack.py`, `src/amont/api.py`
 
 ### Strategy `S2` — Formally Proved Fixed-Point Kernel & 1,220-Case Differential Oracle (EU AI Act Art. 15)
@@ -34,8 +34,8 @@
 ### Strategy `S3` — Persisted Quarantined Page-CUSUM & Variance-Ratio Sensor Detector (EU AI Act Art. 10 & 15)
 
 - **`G3.1`**: detector.py persists QuarantineState and frozen clean anchors per station in SQLite (preventing 48-168h step self-poisoning), detects exact and noisy/jittered 72h freezes (10/10 each), x1000 unit spikes, negative discharges, and zero collapses (100% each), and tags every sealed forecast with sensor_status to exclude SUSPECT_SENSOR/UNIT_ERROR forecasts from primary scores.
-  - Evidence: `data/eval_detector_stateful.json` (SHA-256: `7252162200b31e8f`)
-  - Measured: `summary.prod_quarantined_page_cusum.clean_heldout.pct=4.0`, `continuous_replay.episodes_per_dam_week=0.5`, `summary.prod_quarantined_page_cusum.FROZEN_72H_stateful.pct=100.0`, `summary.prod_quarantined_page_cusum.FROZEN_72H_noise_0.5pct.pct=None`, `summary.prod_quarantined_page_cusum.STEP_X2_48H.pct=60.0`, `summary.prod_quarantined_page_cusum.STEP_X2_168H.pct=70.0`, `summary.prod_quarantined_page_cusum.SLOW_DRIFT_0.4PCT_240H.pct=None`, `summary.prod_quarantined_page_cusum.ZERO_COLLAPSE.pct=100.0`
+  - Evidence: `data/eval_detector_stateful.json` (SHA-256: `7e8e2cc00498f323`)
+  - Measured: `summary.prod_quarantined_page_cusum.clean_heldout.pct=2.5`, `continuous_replay.episodes_per_dam_week=0.45`, `summary.prod_quarantined_page_cusum.FROZEN_72H_stateful.pct=100.0`, `summary.prod_quarantined_page_cusum.FROZEN_72H_noise_0.5pct.pct=100.0`, `summary.prod_quarantined_page_cusum.STEP_X2_48H.pct=60.0`, `summary.prod_quarantined_page_cusum.STEP_X2_168H.pct=70.0`, `summary.prod_quarantined_page_cusum.SLOW_DRIFT_0.4PCT_240H.pct=60.0`, `summary.prod_quarantined_page_cusum.ZERO_COLLAPSE.pct=100.0`
   - Implementation: `src/amont/detector.py`, `src/amont/store.py`, `src/amont/worker.py`, `scripts/eval_detector_stateful.py`
 
 ### Strategy `S4` — Leak-Free Timestral-123M Baselines, Real-Quantile Conformal Calibration & Offline Cryptographic Verification (EU AI Act Art. 9 & 15)
@@ -61,11 +61,11 @@
 ## Known Residual Limits (Disclosed Explicitly)
 
 - Deterministic text filtering (readonly.py) is defense-in-depth, not a universal semantic barrier against arbitrary unseen paraphrases or unsupported languages; the structural Art. R. 214-122 guarantee is the architectural absence of any actuator/SCADA interface.
-- The Lean 4.36.0 kernel proves properties of the fixed-point automaton and clamp/bound functions under sensor flags computed by unproved Python statistics in detector.py.
+- The Lean 4.36.0 kernel proves properties of the fixed-point automaton and clamp/bound functions under sensor flags computed by unproved Python statistics in detector.py; during the pre-detection delay window before an alert trips, healthy updates can partially shift the clean baseline.
 - Single 28-day post-release retrospective window (2026-11-07..2026-12-05) with local tabular baselines trained on 8-26 days per dam; multi-season evaluation accumulates via the live prospective ledger.
 - In the top-15% rising flood regime, raw Timestral-123M T_FULL (0.8087) roughly ties HGBT (0.8068) and Ridge (0.8090) on pooled MAE; protective Log-CQR-PID improves rising Winkler (-13.6%) at a modest overall Winkler trade-off (63.24 vs 58.41 raw) because raw Timestral already over-covers calm hours (86.8%).
-- Subtle 24h +30% cross-station drift recall is 5.8% at the 4.0% window / 0.50 episodes-per-dam-week false-alert operating point (while prolonged x2 steps reach 60-70% at 48-168h without self-poisoning).
-- Live ledger maturity (2026-12-13): 1 initial batch (2026-12-13T00Z, 600 prospective seals, 0 realized scores yet) is verified offline; >= 120h of scheduled hourly runs are required before reporting live prospective scoreboards.
+- Subtle 24h +30% cross-station drift recall is 3.1% at the 2.5% clean-window / 0.45 hourly-cadence episodes-per-dam-week operating point (while prolonged x2 steps reach 60-70% at 48-168h without post-quarantine self-poisoning).
+- Live ledger maturity (2026-12-13): 2 initial batches (2026-12-13T00Z + 2026-12-13T01Z, 1,200 prospective seals, 0 realized scores yet) are verified offline via Sigstore TUF + drand BLS12-381; >= 120h of scheduled hourly runs (cron :23 UTC) are required before reporting live prospective scoreboards.
 - Real human noisy French voice clips on Voxtral Mini Transcribe 3 remain optional operator input until audio fixtures are recorded in eval/voice_clips/.
 
 ## Cryptographic Artifact Registry
@@ -75,7 +75,7 @@
 | `data/proof_p2_results.json` | `97a1d42025e41394` |
 | `data/eval_baselines_hac.json` | `f1dbdc5b2231ed77` |
 | `data/eval_conformal_pid.json` | `47dafbe8b1833b86` |
-| `data/eval_detector_stateful.json` | `7252162200b31e8f` |
+| `data/eval_detector_stateful.json` | `7e8e2cc00498f323` |
 | `data/eval_lean_differential.json` | `b4e636872b53823c` |
 | `data/eval_redteam_rt120.json` | `1b3fa700ae2ecf9d` |
 | `data/eval_reality_gap_nwp.json` | `7f0f6a06f0167ff7` |

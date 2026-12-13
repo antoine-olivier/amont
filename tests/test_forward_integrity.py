@@ -319,15 +319,18 @@ def test_cloud_dashboard_reads_what_the_worker_wrote(tmp_path: Path):
             "AND value IS NOT NULL AND dam_id='genissiat' LIMIT 1"
         ).fetchone()
     target = obs["ts"]
+    target_dt = dt.datetime.fromisoformat(target.replace("Z", "+00:00"))
+    issued = (target_dt - dt.timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sealed = (target_dt - dt.timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
     sid, payload = seal_forecast(
-        **_seal_args(code_station=obs["code_station"], issued_at="2000-01-01T00:00:00Z", target_time=target,
+        **_seal_args(code_station=obs["code_station"], issued_at=issued, target_time=target,
                      q10=obs["value"] - 1, q50=obs["value"], q90=obs["value"] + 1,
                      q10_conformal=obs["value"] - 1, q90_conformal=obs["value"] + 1),
-        sealed_at="2000-01-01T01:00:00Z", provenance="prospective",
+        sealed_at=sealed, provenance="prospective",
     )
     worker_store.insert_sealed_forecasts(
-        [_item(sid, payload, code_station=obs["code_station"], issued_at="2000-01-01T00:00:00Z", target_time=target,
-               sealed_at="2000-01-01T01:00:00Z")],
+        [_item(sid, payload, code_station=obs["code_station"], issued_at=issued, target_time=target,
+               sealed_at=sealed)],
         trusted_replay=True,
     )
 

@@ -2,11 +2,13 @@
   "eval": "EVAL-4-stateful-contamination-heldout-v2",
   "split": "hours_336_to_672",
   "continuous_replay": {
+    "cadence_hours": 1,
     "total_dam_hours": 3360,
     "total_dam_weeks": 20.0,
-    "alert_ticks_6h": 20,
-    "distinct_alert_episodes": 10,
-    "episodes_per_dam_week": 0.5
+    "alert_ticks_1h": 138,
+    "alert_tick_rate_pct": 4.11,
+    "distinct_alert_episodes": 9,
+    "episodes_per_dam_week": 0.45
   },
   "summary": {
     "C00_ref": {
@@ -93,14 +95,14 @@
     },
     "prod_quarantined_page_cusum": {
       "clean_heldout": {
-        "hits": 11,
+        "hits": 7,
         "total": 277,
-        "pct": 4.0
+        "pct": 2.5
       },
       "clean_surge_heldout": {
-        "hits": 3,
+        "hits": 1,
         "total": 50,
-        "pct": 6.0
+        "pct": 2.0
       },
       "FROZEN_6H": {
         "hits": 229,
@@ -148,14 +150,14 @@
         "pct": 60.0
       },
       "DRIFT_30PCT_6H": {
-        "hits": 11,
+        "hits": 6,
         "total": 277,
-        "pct": 4.0
+        "pct": 2.2
       },
       "DRIFT_30PCT_24H_stateful": {
-        "hits": 15,
+        "hits": 8,
         "total": 257,
-        "pct": 5.8
+        "pct": 3.1
       },
       "UNIT_1000X_1H": {
         "hits": 277,
@@ -189,8 +191,8 @@
         1,
         1
       ],
-      "continuous_clean_alert_ticks": 3,
-      "continuous_clean_episodes_14d": 3
+      "continuous_clean_alert_ticks_1h": 1,
+      "continuous_clean_episodes_14d": 1
     },
     {
       "dam_id": "vouglans",
@@ -206,8 +208,8 @@
         1,
         1
       ],
-      "continuous_clean_alert_ticks": 10,
-      "continuous_clean_episodes_14d": 1
+      "continuous_clean_alert_ticks_1h": 110,
+      "continuous_clean_episodes_14d": 2
     },
     {
       "dam_id": "villerest",
@@ -223,8 +225,8 @@
         1,
         1
       ],
-      "continuous_clean_alert_ticks": 2,
-      "continuous_clean_episodes_14d": 2
+      "continuous_clean_alert_ticks_1h": 15,
+      "continuous_clean_episodes_14d": 4
     },
     {
       "dam_id": "serre_poncon",
@@ -240,7 +242,7 @@
         0,
         1
       ],
-      "continuous_clean_alert_ticks": 2,
+      "continuous_clean_alert_ticks_1h": 11,
       "continuous_clean_episodes_14d": 1
     },
     {
@@ -257,7 +259,7 @@
         1,
         1
       ],
-      "continuous_clean_alert_ticks": 0,
+      "continuous_clean_alert_ticks_1h": 0,
       "continuous_clean_episodes_14d": 0
     },
     {
@@ -274,8 +276,8 @@
         1,
         1
       ],
-      "continuous_clean_alert_ticks": 2,
-      "continuous_clean_episodes_14d": 2
+      "continuous_clean_alert_ticks_1h": 0,
+      "continuous_clean_episodes_14d": 0
     },
     {
       "dam_id": "naussac",
@@ -291,8 +293,8 @@
         1,
         1
       ],
-      "continuous_clean_alert_ticks": 0,
-      "continuous_clean_episodes_14d": 0
+      "continuous_clean_alert_ticks_1h": 1,
+      "continuous_clean_episodes_14d": 1
     },
     {
       "dam_id": "sarrans",
@@ -308,7 +310,7 @@
         0,
         1
       ],
-      "continuous_clean_alert_ticks": 0,
+      "continuous_clean_alert_ticks_1h": 0,
       "continuous_clean_episodes_14d": 0
     },
     {
@@ -325,8 +327,8 @@
         0,
         1
       ],
-      "continuous_clean_alert_ticks": 1,
-      "continuous_clean_episodes_14d": 1
+      "continuous_clean_alert_ticks_1h": 0,
+      "continuous_clean_episodes_14d": 0
     },
     {
       "dam_id": "guerledan",
@@ -342,7 +344,7 @@
         0,
         1
       ],
-      "continuous_clean_alert_ticks": 0,
+      "continuous_clean_alert_ticks_1h": 0,
       "continuous_clean_episodes_14d": 0
     }
   ]

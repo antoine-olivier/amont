@@ -519,7 +519,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-hgbt", action="store_true")
     args = ap.parse_args(argv)
     res = run_eval(args.data_dir, include_hgbt=not args.no_hgbt)
-    args.out.write_text(json.dumps(res, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(res, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(res["aggregate"], indent=2))
     print("--- PER DAM 1-6h BEST MODEL ---")
     for d in res["per_dam"]:

@@ -150,7 +150,15 @@ def verify_seal(seal_id: str, payload_json: str) -> dict[str, Any]:
         q10, q50, q90 = float(parsed["q10"]), float(parsed["q50"]), float(parsed["q90"])
         q10_c, q90_c = float(parsed["q10_conformal"]), float(parsed["q90_conformal"])
         quantiles_finite = all(math.isfinite(x) for x in (q10, q50, q90, q10_c, q90_c))
-        quantiles_ok = quantiles_finite and q10 <= q50 + 1e-4 and q50 <= q90 + 1e-4 and q10_c <= q50 + 1e-4 and q50 <= q90_c + 1e-4
+        quantiles_bounded = all(0.0 <= x <= 50_000.0 for x in (q10, q50, q90, q10_c, q90_c))
+        quantiles_ok = (
+            quantiles_finite
+            and quantiles_bounded
+            and q10 <= q50 + 1e-4
+            and q50 <= q90 + 1e-4
+            and q10_c <= q50 + 1e-4
+            and q50 <= q90_c + 1e-4
+        )
         drand_round = parsed.get("drand_round")
         drand_randomness = parsed.get("drand_randomness")
         drand_time_utc = None
@@ -171,7 +179,14 @@ def verify_seal(seal_id: str, payload_json: str) -> dict[str, Any]:
             else:
                 drand_ok = rand_ok and drand_dt < target
         horizon_h = int(parsed["horizon_h"])
-        horizon_matches_delta = (target - issued) == dt.timedelta(hours=horizon_h)
+        horizon_matches_delta = horizon_h > 0 and (target - issued) == dt.timedelta(hours=horizon_h)
+        lead_from_sealed_ok = True
+        if "lead_from_sealed_h" in parsed and parsed["lead_from_sealed_h"] is not None:
+            lfs = int(parsed["lead_from_sealed_h"])
+            lead_from_sealed_ok = lfs >= 0 and lfs <= horizon_h + 1
+            if sealed_dt is not None and prospective:
+                actual_lead_h = int((target - sealed_dt).total_seconds() // 3600)
+                lead_from_sealed_ok = lead_from_sealed_ok and abs(lfs - max(0, actual_lead_h)) <= 1
     except Exception as exc:  # noqa: BLE001
         return {
             "valid": False,
@@ -183,7 +198,15 @@ def verify_seal(seal_id: str, payload_json: str) -> dict[str, Any]:
     # A prospective seal whose sealed_at is not strictly before target_time is invalid.
     provenance_order_ok = (provenance != "prospective") or prospective
     return {
-        "valid": bool(hash_ok and forward_ok and provenance_order_ok and quantiles_ok and drand_ok),
+        "valid": bool(
+            hash_ok
+            and forward_ok
+            and horizon_matches_delta
+            and lead_from_sealed_ok
+            and provenance_order_ok
+            and quantiles_ok
+            and drand_ok
+        ),
         "hash_match": hash_ok,
         "forward_order_ok": forward_ok,
         "quantiles_ok": quantiles_ok,

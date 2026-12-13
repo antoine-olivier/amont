@@ -227,7 +227,7 @@ def main() -> int:
             })
         report["voxtral_real_voice"] = {"clips": voice_records}
 
-    args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({
         "overall": report["offline_overall"],
         "by_split": report["by_split"],

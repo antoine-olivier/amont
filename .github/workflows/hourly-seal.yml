@@ -2,8 +2,8 @@ name: Amont Hourly Prospective Seal & Sigstore Anchor
 
 on:
   schedule:
-    # Minute :07 UTC each hour (just after Hub'Eau closes the previous hourly bucket)
-    - cron: "7 * * * *"
+    # Minute :23 UTC each hour (off-peak outside GitHub Actions :00..:10 queue storm, after Hub'Eau closes the previous hourly bucket)
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       with_mistral_brief:
@@ -140,16 +140,6 @@ jobs:
           name: live-ledger-candidate
           path: candidate
 
-      - name: Merge candidate files into live-ledger working tree (append-only)
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p live-ledger/seals
-          cp -n candidate/seals/*.jsonl live-ledger/seals/ 2>/dev/null || true
-          cp -n candidate/seals/*.manifest.json live-ledger/seals/ 2>/dev/null || true
-          cp candidate/index.json live-ledger/index.json
-          cp candidate/latest_snapshot.json live-ledger/latest_snapshot.json
-
       - name: Set up Python 3.12 (minimal verifier deps only — zero torch/ML code)
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
@@ -163,17 +153,32 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e "./repo[verify]"
 
-      - name: Pre-sign cryptographic verification (prior Sigstore + new batch hashes/Merkle/drand BLS)
+      - name: Append-only merge of candidate batch into authoritative live-ledger (zero index overwrite)
+        id: merge_batch
         env:
           BATCH_ID: ${{ needs.forecast.outputs.batch_id }}
           N_SEALS: ${{ needs.forecast.outputs.n_seals }}
         shell: bash
         run: |
           set -euo pipefail
+          python repo/scripts/merge_candidate_batch.py live-ledger candidate \
+            --batch-id "${BATCH_ID}" --n-seals "${N_SEALS}" > merge_result.json
+          cat merge_result.json
+          EXPECTED_BATCHES=$(python -c 'import json; print(json.load(open("merge_result.json"))["expected_batches"])')
+          echo "expected_batches=${EXPECTED_BATCHES}" >> "$GITHUB_OUTPUT"
+
+      - name: Pre-sign cryptographic verification (prior Sigstore + new batch hashes/Merkle/drand BLS)
+        env:
+          BATCH_ID: ${{ needs.forecast.outputs.batch_id }}
+          N_SEALS: ${{ needs.forecast.outputs.n_seals }}
+          EXPECTED_BATCHES: ${{ steps.merge_batch.outputs.expected_batches }}
+        shell: bash
+        run: |
+          set -euo pipefail
           if [ "${N_SEALS}" != "0" ]; then
-            python repo/scripts/verify_ledger.py live-ledger --repo "${{ github.repository }}" --pre-sign-batch "${BATCH_ID}"
+            python repo/scripts/verify_ledger.py live-ledger --repo "${{ github.repository }}" --pre-sign-batch "${BATCH_ID}" --min-batches "${EXPECTED_BATCHES}"
           else
-            python repo/scripts/verify_ledger.py live-ledger --repo "${{ github.repository }}"
+            python repo/scripts/verify_ledger.py live-ledger --repo "${{ github.repository }}" --min-batches "${EXPECTED_BATCHES}"
           fi
 
       - name: Install Sigstore cosign (SHA-pinned)
@@ -208,10 +213,12 @@ jobs:
             "seals/${BATCH_ID}.manifest.json"
 
       - name: Post-sign full offline cryptographic verification (ALL batches incl. new Sigstore + Rekor)
+        env:
+          EXPECTED_BATCHES: ${{ steps.merge_batch.outputs.expected_batches }}
         shell: bash
         run: |
           set -euo pipefail
-          python repo/scripts/verify_ledger.py live-ledger --repo "${{ github.repository }}"
+          python repo/scripts/verify_ledger.py live-ledger --repo "${{ github.repository }}" --min-batches "${EXPECTED_BATCHES}"
 
       - name: Emit GitHub SLSA Build Provenance Attestation (SHA-pinned)
         if: needs.forecast.outputs.n_seals != '0'

@@ -258,7 +258,7 @@ def verify_all() -> dict[str, Any]:
         "python_bridge_sha256": _sha256_file(bridge_py),
     }
     out_path = APP_ROOT / "data" / "eval_lean_differential.json"
-    out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     return report
 
 

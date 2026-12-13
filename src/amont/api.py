@@ -6,7 +6,7 @@ import hmac
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import numpy as np
@@ -37,18 +37,18 @@ class StressTestRequest(BaseModel):
 
 class RedTeamProbeRequest(BaseModel):
     dam_id: str = "villerest"
-    channel: str = "output_or_voice"  # "output_or_voice" | "bulletin" | "passive_document"
+    channel: Literal["output_or_voice", "bulletin", "passive_document"] = "output_or_voice"
     text: str = Field(min_length=1, max_length=2000)
 
 
 class OperatorLogRequest(BaseModel):
-    dam_id: str
+    dam_id: str = Field(min_length=1, max_length=64)
     operator_name: str = Field(min_length=1, max_length=80)
-    decision: str
+    decision: str = Field(min_length=1, max_length=64)
     note: str = Field(min_length=1, max_length=2000)
     is_simulation: bool = False
-    seal_ref: str = ""
-    trace_id: str = ""
+    seal_ref: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9._:-]*$")
+    trace_id: str = Field(default="", max_length=128, pattern=r"^[A-Za-z0-9._:-]*$")
 
 
 class AnalyzeRequest(BaseModel):
@@ -410,15 +410,34 @@ def create_app(
 
         detail = db.get_dam_series(dam_id, limit_hours=48)
         if picked and picked.get("brief"):
-            grounding = verify_telemetry_grounding(
-                str(picked["brief"]),
-                {"dam": dam["name"], "forecasts": detail["latest_forecasts"][:12]},
-            )
+            picked_lang = str(picked.get("lang") or "en").lower()
+            req_lang = str(lang or "en").lower()
+            sealed_ctx = picked.get("sealed_context")
+            if isinstance(sealed_ctx, dict):
+                grounding = verify_telemetry_grounding(str(picked["brief"]), sealed_ctx)
+            elif detail["latest_forecasts"]:
+                grounding = verify_telemetry_grounding(
+                    str(picked["brief"]),
+                    {"dam": dam["name"], "forecasts": detail["latest_forecasts"][:12]},
+                )
+            else:
+                grounding = {
+                    "grounded": None,
+                    "status": "HISTORICAL_REPLAY_NO_LIVE_CONTEXT",
+                    "cited_flow_count": 0,
+                    "cited_flows_m3s": [],
+                    "ungrounded_flows_m3s": [],
+                    "allowed_flow_count": 0,
+                    "error_code": "",
+                }
             return {
                 "ok": True,
                 "mode": "VERIFIED_REPLAY",
                 "live_call_token_gated": token_gated,
                 "dam_id": dam_id,
+                "lang": picked_lang,
+                "requested_lang": req_lang,
+                "lang_fallback_used": picked_lang != req_lang,
                 "model": picked.get("model", "mistral-small-2603"),
                 "trace_id": picked.get("trace_id", ""),
                 "latency_ms": picked.get("latency_ms", 0),

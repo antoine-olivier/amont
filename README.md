@@ -10,7 +10,7 @@
 
 1. **Concrete public watch on critical French dams:** hourly telemetry from **Hub'Eau** (with negative-value ingestion auditing), hourly precipitation/snowfall/temperature forecasts from **Open-Meteo**, live vigilance and historical floods from **Vigicrues** (`10/10` dams linked, `7` SPC bulletins, `337` river reaches), and official **EP Loire** regulatory thresholds extracted verbatim by **Mistral OCR 4.1**.
 2. **Offline-verifiable prospective timestamping (`drand` BLS12-381 + Sigstore Rekor):** `.github/workflows/hourly-seal.yml` (two-job least-privilege pipeline, SHA-pinned Actions, pinned `torch==2.6.0+cpu` & `timestral` commit) seals `+1 h` to `+12 h` forecasts (from seal hour; raw Hub'Eau lag-adjusted horizon can reach `13h+`, tracked explicitly) across 5 arms (`PERSIST`, `T_UNI`, `T_MULTI`, `T_METEO`, `T_FULL`) under schema `amont-seal-v2` with League of Entropy **`drand`** quicknet randomness (*not-before*), RFC 6962 `0x00`/`0x01` Merkle roots, realized-observation score digests, and keyless **Sigstore OIDC / Rekor** (`--new-bundle-format`, exact workflow identity `hourly-seal.yml@refs/heads/main`) + SLSA build provenance (*not-after*) on orphan branch `live-seals`. Anyone can cryptographically verify offline (fail-closed) via `python scripts/verify_ledger.py <ledger_dir>`.
-   - *Live ledger maturity (verified 2026-12-13T01:25Z):* `1` initial batch (`2026-12-13T00Z`, `600` prospective seals verified offline via Sigstore TUF + Rekor `integratedTime < target_time` + drand quicknet BLS12-381; `0` realized scores yet). Scheduled `:07 UTC` hourly runs accumulate toward the `>= 120 h` gate before live scoreboard claims.
+   - *Live ledger maturity (verified 2026-12-13T01:49Z):* `2` initial batches (`2026-12-13T00Z` + `2026-12-13T01Z`, `1,200` prospective seals verified offline via Sigstore TUF + Rekor `integratedTime < target_time` + drand quicknet BLS12-381; `0` realized scores yet). Scheduled `:23 UTC` hourly runs (with append-only Job 2 merger `scripts/merge_candidate_batch.py`) accumulate toward the `>= 120 h` gate before live scoreboard claims.
 3. **Runtime-wired formal fixed-point safety kernel:** a pure **Lean 4.36.0** kernel (`formal/AmontKernel.lean`, `0` errors, `0` `sorry`, `0` `native_decide`) proves invariants of the fixed-point clamping, micro-unit PID bounds, physical bounds, and quarantine state-transition automaton (given sensor feature flags computed by Python `detector.py`, whose `QuarantineState` and frozen anchor persist in SQLite `sensor_quarantine_state`). Verified bit-for-bit against `src/amont/kernel_bridge.py` on **1,220/1,220** cases (including 20 out-of-domain verdict rejections).
 
 ---
@@ -48,10 +48,10 @@ Evaluated directly on real `Timestral-123M` (`T_FULL` + archived Day-1 NWP weath
 - **Overall (`all`):** coverage **`85.7%`** (vs `83.4%` raw) at **`1.032x`** median width, matched `h=6` width oscillation **`0.1582`** (`0.0367` for marginal variant). Disclosed trade-off: overall Winkler is `63.243` vs `58.408` raw because raw Timestral already over-covers calm hours (`86.8%`).
 
 ### 3. Persisted Quarantined Page-CUSUM & Variance-Ratio Detector (`detector.py`, `data/eval_detector_stateful.json`)
-Strict held-out `hours 336..672` (`277` clean windows + `3,360` dam-hours continuous stateful replay with persisted `QuarantineState` and frozen calibration anchors):
-- **Clean false-alert rate:** **`4.0%`** per window (`0.5` distinct alert episodes per dam-week in continuous stateful replay).
+Strict held-out `hours 336..672` (`277` clean windows + `3,360` hourly worker ticks continuous stateful replay with persisted `QuarantineState`, Schmitt-trigger hysteresis, and frozen calibration anchors):
+- **Clean false-alert rate:** **`2.5%`** per window (`0.45` distinct alert episodes per dam-week at true 1 h worker cadence).
 - **Freezes (exact & noisy):** 24 h exact **`94.9%`**, 72 h exact **`100.0%`**, 72 h with `0.5%` Gaussian noise **`100.0%`**, 72 h with `±0.02` jitter **`100.0%`**.
-- **Prolonged `×2` steps & gradual drift (anti-self-poisoning):** `×2` step at 24 h **`50.0%`**, 48 h **`60.0%`**, 168 h **`70.0%`**; slow `+0.4%/h` 240 h drift **`60.0%`**; subtle 24 h `+30%` drift **`5.8%`** (disclosed residual limit).
+- **Prolonged `×2` steps & gradual drift (anti-self-poisoning):** `×2` step at 24 h **`50.0%`**, 48 h **`60.0%`**, 168 h **`70.0%`**; slow `+0.4%/h` 240 h drift **`60.0%`**; subtle 24 h `+30%` drift **`3.1%`** (disclosed residual limit).
 - **Sudden `0.0` collapse, `×1000` unit spike & negative discharge:** **`100.0%`** each.
 
 ### 4. Formal Lean 4.36.0 Fixed-Point Kernel & Safety Regression Suite
@@ -89,8 +89,9 @@ python -m amont.audit_pack --verify-brief
 # 4. (Optional, with Lean 4.36.0) Verify formal/AmontKernel.lean & 1,220-case differential oracle
 python scripts/verify_lean_differential.py
 
-# 5. Offline cryptographic verification of a checked-out live-seals ledger (Sigstore TUF + drand BLS12-381)
-python scripts/verify_ledger.py /path/to/live-seals
+# 5. Offline cryptographic verification of the public live-seals ledger (10 s, Sigstore TUF + drand BLS12-381)
+git clone --depth 5 --branch live-seals --single-branch https://github.com/antoine-olivier/amont.git /tmp/amont-live-seals
+python scripts/verify_ledger.py /tmp/amont-live-seals
 
 # 6. Seed local SQLite database from frozen Hub'Eau + Open-Meteo dataset (all seals are retrospective):
 #    seed-p2 = 360 persistence seals (10 dams x 3 origins x 12 horizons);

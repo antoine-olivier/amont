@@ -198,5 +198,5 @@ def run_conformal_eval(data_dir: Path) -> dict[str, Any]:
 
 if __name__ == "__main__":
     res = run_conformal_eval(APP_ROOT / "data")
-    (APP_ROOT / "data" / "eval_conformal_pid.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+    (APP_ROOT / "data" / "eval_conformal_pid.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(res["summary"], indent=2))

@@ -207,13 +207,13 @@ def run_benchmark(data_dir: Path) -> dict[str, Any]:
                 if ver_name == "prod_quarantined_page_cusum" and key == "STEP_X2_48H":
                     dam_rec["prod_step_x2_48h"][0] += h; dam_rec["prod_step_x2_48h"][1] += 1
 
-        # Continuous stateful replay across held-out 14 days (hours 336..672, step 6h -> 56 ticks/dam)
+        # Continuous HOURLY stateful replay across held-out 14 days (hours 336..672, true 1h worker cadence -> 336 ticks/dam)
         qs: QuarantineState | None = None
         anc: dict[str, Any] | None = None
         prev_anom = False
         dam_cont_alerts = 0
         dam_cont_episodes = 0
-        for t_end in range(test_start + 6, n_hours + 1, 6):
+        for t_end in range(test_start + 1, n_hours + 1, 1):
             res = check_dam_sensors(
                 y0[:t_end], {k: v[:t_end] for k, v in aux_all.items()}, 6,
                 prior_state=qs, frozen_anchor=anc,
@@ -227,7 +227,7 @@ def run_benchmark(data_dir: Path) -> dict[str, Any]:
                     last_status=str(q_d["last_status"]),
                 )
             anc = res.evidence.get("frozen_anchor") or anc
-            cont_clean_hours += 6
+            cont_clean_hours += 1
             if res.is_anomaly:
                 cont_clean_alerts += 1
                 dam_cont_alerts += 1
@@ -236,7 +236,7 @@ def run_benchmark(data_dir: Path) -> dict[str, Any]:
                     dam_cont_episodes += 1
             prev_anom = res.is_anomaly
 
-        dam_rec["continuous_clean_alert_ticks"] = dam_cont_alerts
+        dam_rec["continuous_clean_alert_ticks_1h"] = dam_cont_alerts
         dam_rec["continuous_clean_episodes_14d"] = dam_cont_episodes
         per_dam.append(dam_rec)
 
@@ -249,9 +249,11 @@ def run_benchmark(data_dir: Path) -> dict[str, Any]:
         "eval": "EVAL-4-stateful-contamination-heldout-v2",
         "split": "hours_336_to_672",
         "continuous_replay": {
+            "cadence_hours": 1,
             "total_dam_hours": cont_clean_hours,
             "total_dam_weeks": round(dam_weeks, 2),
-            "alert_ticks_6h": cont_clean_alerts,
+            "alert_ticks_1h": cont_clean_alerts,
+            "alert_tick_rate_pct": round(100.0 * cont_clean_alerts / max(cont_clean_hours, 1), 2),
             "distinct_alert_episodes": cont_clean_episodes,
             "episodes_per_dam_week": round(cont_clean_episodes / max(dam_weeks, 1e-6), 2),
         },
@@ -263,5 +265,5 @@ def run_benchmark(data_dir: Path) -> dict[str, Any]:
 if __name__ == "__main__":
     res = run_benchmark(APP_ROOT / "data")
     out_path = APP_ROOT / "data" / "eval_detector_stateful.json"
-    out_path.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+    out_path.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({"continuous_replay": res["continuous_replay"], "summary": res["summary"]["prod_quarantined_page_cusum"]}, indent=2))

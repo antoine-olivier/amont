@@ -171,18 +171,61 @@ def verify_ledger_dir(
     verify_drand_bls: bool = True,
     workflow_ref: str = ".github/workflows/hourly-seal.yml@refs/heads/main",
     allow_unsigned_batch_id: str | None = None,
+    min_batches: int = 1,
 ) -> dict[str, Any]:
     ledger_dir = Path(ledger_dir)
     index_path = ledger_dir / "index.json"
     if not index_path.is_file():
         return {"ok": False, "error": f"Missing index.json in {ledger_dir}", "errors": ["missing index.json"]}
 
-    index_data = json.loads(index_path.read_text(encoding="utf-8"))
-    batches = index_data.get("batches") or []
-    prev_root = index_data.get("genesis_root", "0" * 64)
-    expected_identity = _expected_workflow_identity(repo, workflow_ref=workflow_ref)
+    try:
+        index_data = json.loads(index_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"Invalid index.json: {exc}", "errors": [f"invalid_index_json:{exc}"]}
+
+    if not isinstance(index_data, dict):
+        return {"ok": False, "error": "index.json must be a JSON object", "errors": ["index_json_not_object"]}
+
+    batches = index_data.get("batches")
+    if not isinstance(batches, list) or len(batches) == 0:
+        return {
+            "ok": False,
+            "strict_sigstore_enforced": require_sigstore,
+            "drand_bls_enforced": verify_drand_bls,
+            "batches_verified": 0,
+            "total_seals": 0,
+            "total_prospective": 0,
+            "total_with_drand_not_before": 0,
+            "drand_bls_verified_batches": 0,
+            "sigstore_bundles_present": 0,
+            "sigstore_bundles_verified": 0,
+            "rekor_not_after_verified_seals": 0,
+            "latest_chain_root": "0" * 64,
+            "cosign_verify_example": "",
+            "errors": ["empty_ledger_no_batches"],
+        }
 
     errors: list[str] = []
+    if len(batches) < int(min_batches):
+        errors.append(f"batch_count_below_minimum: actual={len(batches)} min={min_batches}")
+
+    prev_root = str(index_data.get("genesis_root") or "")
+    if prev_root != "0" * 64:
+        errors.append(f"invalid_genesis_root:{prev_root!r} (must be 64 zeros)")
+    expected_identity = _expected_workflow_identity(repo, workflow_ref=workflow_ref)
+
+    seen_batch_ids: set[str] = set()
+    prev_batch_id: str | None = None
+    last_batch_id = (
+        str(batches[-1].get("batch_id") or "")
+        if isinstance(batches[-1], dict)
+        else ""
+    )
+    if allow_unsigned_batch_id is not None and allow_unsigned_batch_id != last_batch_id:
+        errors.append(
+            f"allow_unsigned_batch_id_must_be_latest: got={allow_unsigned_batch_id!r} latest={last_batch_id!r}"
+        )
+
     total_seals = 0
     total_prospective = 0
     total_with_drand = 0
@@ -191,18 +234,55 @@ def verify_ledger_dir(
     sigstore_verified = 0
     rekor_not_after_verified_seals = 0
 
-    for entry in batches:
-        batch_id = entry["batch_id"]
-        jsonl_path = ledger_dir / entry["jsonl_path"]
-        manifest_path = ledger_dir / entry["manifest_path"]
+    for idx, entry in enumerate(batches):
+        if not isinstance(entry, dict):
+            errors.append(f"batch[{idx}]: index entry is not a JSON object")
+            continue
+        batch_id = str(entry.get("batch_id") or "")
+        jsonl_rel = entry.get("jsonl_path")
+        manifest_rel = entry.get("manifest_path")
+        if not batch_id or not isinstance(jsonl_rel, str) or not isinstance(manifest_rel, str):
+            errors.append(
+                f"batch[{idx}]: malformed index entry missing required keys (batch_id/jsonl_path/manifest_path)"
+            )
+            continue
+        if batch_id in seen_batch_ids:
+            errors.append(f"{batch_id}: duplicate_batch_id_in_index")
+        seen_batch_ids.add(batch_id)
+        if prev_batch_id is not None and batch_id <= prev_batch_id:
+            errors.append(f"{batch_id}: non_monotonic_batch_order (prev={prev_batch_id})")
+        prev_batch_id = batch_id
+
+        jsonl_path = ledger_dir / jsonl_rel
+        manifest_path = ledger_dir / manifest_rel
         if not jsonl_path.is_file() or not manifest_path.is_file():
             errors.append(f"{batch_id}: missing jsonl or manifest file")
             continue
 
         jsonl_bytes = jsonl_path.read_bytes()
         manifest_bytes = manifest_path.read_bytes()
-        manifest = json.loads(manifest_bytes.decode("utf-8"))
+        try:
+            manifest = json.loads(manifest_bytes.decode("utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{batch_id}: invalid manifest json ({exc})")
+            continue
         schema = str(manifest.get("schema") or "amont-batch-manifest-v1")
+
+        # Cross-check index.json metadata against the signed manifest (blocks silent index tampering)
+        if manifest.get("batch_id") != batch_id:
+            errors.append(f"{batch_id}: index batch_id != manifest.batch_id ({manifest.get('batch_id')!r})")
+        if "n_seals" in entry and entry["n_seals"] != manifest.get("n_seals"):
+            errors.append(f"{batch_id}: index n_seals ({entry['n_seals']}) != manifest ({manifest.get('n_seals')})")
+        if "merkle_root" in entry and entry["merkle_root"] != manifest.get("merkle_root"):
+            errors.append(f"{batch_id}: index merkle_root != manifest.merkle_root")
+        if "jsonl_sha256" in entry and entry["jsonl_sha256"] != manifest.get("seals_jsonl_sha256"):
+            errors.append(f"{batch_id}: index jsonl_sha256 != manifest.seals_jsonl_sha256")
+        if "prev_chain_root" in entry and entry["prev_chain_root"] != manifest.get("prev_chain_root"):
+            errors.append(f"{batch_id}: index prev_chain_root != manifest.prev_chain_root")
+        if "drand_round" in entry and entry["drand_round"] != (manifest.get("drand") or {}).get("round"):
+            errors.append(f"{batch_id}: index drand_round != manifest.drand.round")
+        if manifest.get("seals_jsonl") and jsonl_rel != manifest.get("seals_jsonl"):
+            errors.append(f"{batch_id}: index jsonl_path != manifest.seals_jsonl")
 
         actual_jsonl_sha = hashlib.sha256(jsonl_bytes).hexdigest()
         if actual_jsonl_sha != manifest.get("seals_jsonl_sha256"):
@@ -248,24 +328,26 @@ def verify_ledger_dir(
             else:
                 errors.append(f"{batch_id}: sigstore_jsonl_failed ({msg_j})")
 
-        # 2. Verify League of Entropy drand quicknet BLS12-381 beacon when present
+        # 2. Verify League of Entropy drand quicknet BLS12-381 beacon (mandatory when verify_drand_bls=True)
         drand_meta = manifest.get("drand") or {}
         batch_drand_round = drand_meta.get("round")
         batch_drand_rand = str(drand_meta.get("randomness") or "").lower()
         batch_drand_sig = str(drand_meta.get("signature") or "").lower()
         if verify_drand_bls:
-            if batch_drand_round is not None:
+            if batch_drand_round is None:
+                errors.append(f"{batch_id}: missing_mandatory_drand_beacon")
+            else:
                 ok_bls, msg_bls = verify_drand_quicknet_bls(int(batch_drand_round), batch_drand_sig, batch_drand_rand)
                 if ok_bls:
                     drand_bls_verified_batches += 1
                 else:
                     errors.append(f"{batch_id}: drand_bls_failed ({msg_bls})")
-            elif drand_meta.get("available"):
-                errors.append(f"{batch_id}: drand_marked_available_without_round")
 
         # 3. Verify every seal line + wrapper-vs-payload identity + Rekor integratedTime < target_time
         leaf_ids: list[str] = []
         raw_lines = [ln for ln in jsonl_bytes.decode("utf-8").splitlines() if ln.strip()]
+        if not raw_lines:
+            errors.append(f"{batch_id}: empty_seals_jsonl")
         if "n_seals" in manifest and int(manifest["n_seals"]) != len(raw_lines):
             errors.append(f"{batch_id}: n_seals mismatch manifest={manifest['n_seals']} actual={len(raw_lines)}")
 
@@ -309,6 +391,8 @@ def verify_ledger_dir(
                         errors.append(f"{batch_id}:{lineno}: seal drand_round does not match verified batch drand")
                     elif str(v.get("drand_randomness") or "").lower() != batch_drand_rand:
                         errors.append(f"{batch_id}:{lineno}: seal drand_randomness does not match verified batch drand")
+            elif verify_drand_bls:
+                errors.append(f"{batch_id}:{lineno}: seal missing mandatory drand not-before anchor")
             leaf_ids.append(sid)
 
         # 4. Verify Merkle root & append-only chain root (v2 RFC 6962 vs legacy v1)
@@ -331,13 +415,26 @@ def verify_ledger_dir(
             errors.append(f"{batch_id}: broken chain prev_chain_root")
         if expected_chain != manifest.get("chain_root"):
             errors.append(f"{batch_id}: chain_root mismatch")
-        if entry.get("chain_root") and entry["chain_root"] != manifest.get("chain_root"):
+        if entry.get("chain_root") != manifest.get("chain_root"):
             errors.append(f"{batch_id}: index chain_root mismatch")
         prev_root = expected_chain
 
-    latest = batches[-1] if batches else None
+    # Detect orphaned/rolled-back seal files present under seals/ that were omitted from index.json
+    seals_dir = ledger_dir / "seals"
+    if seals_dir.is_dir():
+        indexed_jsonl = {
+            str(e.get("jsonl_path") or "").replace("\\", "/")
+            for e in batches
+            if isinstance(e, dict)
+        }
+        for disk_jsonl in sorted(seals_dir.glob("*.jsonl")):
+            rel = f"seals/{disk_jsonl.name}"
+            if rel not in indexed_jsonl:
+                errors.append(f"unindexed_seal_file_on_disk:{rel}")
+
+    latest = batches[-1] if batches and isinstance(batches[-1], dict) else None
     cosign_cmd = ""
-    if latest:
+    if latest and latest.get("jsonl_path") and latest.get("sigstore_bundle_jsonl"):
         cosign_cmd = (
             f'cosign verify-blob {latest["jsonl_path"]} '
             f'--bundle {latest["sigstore_bundle_jsonl"]} '
@@ -377,6 +474,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="CI pre-sign gate: verify all prior batches + new batch hashes/Merkle/drand BLS before signing this batch_id",
     )
+    ap.add_argument(
+        "--min-batches",
+        type=int,
+        default=1,
+        help="Minimum number of batches required in index.json (blocks silent history truncation).",
+    )
     args = ap.parse_args(argv)
     res = verify_ledger_dir(
         args.ledger_dir,
@@ -384,6 +487,7 @@ def main(argv: list[str] | None = None) -> int:
         require_sigstore=not args.allow_unsigned_dev,
         verify_drand_bls=not args.allow_unsigned_dev,
         allow_unsigned_batch_id=args.pre_sign_batch,
+        min_batches=args.min_batches,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["ok"] else 1

@@ -335,7 +335,7 @@ def run_timestral_reality_gap(
         "per_dam": per_dam,
     }
     out_path = data_dir / "eval_reality_gap_nwp.json"
-    out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return report
 
 
