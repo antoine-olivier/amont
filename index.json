@@ -1,0 +1,26 @@
+{
+  "schema": "amont-ledger-index-v1",
+  "genesis_root": "0000000000000000000000000000000000000000000000000000000000000000",
+  "batches": [
+    {
+      "batch_id": "2026-12-13T00Z",
+      "sealed_at_utc": "2026-12-13T00:16:41Z",
+      "n_seals": 600,
+      "dams_ok_count": 10,
+      "dams_failed_count": 0,
+      "drand_round": 34772487,
+      "drand_time_utc": "2026-12-13T00:13:45Z",
+      "merkle_root": "35b069b6a04cbbad29979206f78e74cec08074dc56a834e4cca6c277c4f65ec9",
+      "prev_chain_root": "0000000000000000000000000000000000000000000000000000000000000000",
+      "chain_root": "87c0acc07d2120e6c723670b6584365c0739274fbd111341a8d5ae384109259e",
+      "jsonl_path": "seals/2026-12-13T00Z.jsonl",
+      "jsonl_sha256": "7cc7c92c05aede108e121141010859e86a004b722ae5083f9203a83f6c03cf23",
+      "manifest_path": "seals/2026-12-13T00Z.manifest.json",
+      "sigstore_bundle_jsonl": "seals/2026-12-13T00Z.jsonl.sigstore.json",
+      "sigstore_bundle_manifest": "seals/2026-12-13T00Z.manifest.json.sigstore.json"
+    }
+  ],
+  "updated_at_utc": "2026-12-13T00:16:41Z",
+  "latest_chain_root": "87c0acc07d2120e6c723670b6584365c0739274fbd111341a8d5ae384109259e",
+  "total_prospective_seals_in_index": 600
+}
