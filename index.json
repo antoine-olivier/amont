@@ -1,5 +1,5 @@
 {
-  "schema": "amont-ledger-index-v1",
+  "schema": "amont-live-index-v1",
   "genesis_root": "0000000000000000000000000000000000000000000000000000000000000000",
   "batches": [
     {
@@ -35,9 +35,28 @@
       "manifest_path": "seals/2026-12-13T01Z.manifest.json",
       "sigstore_bundle_jsonl": "seals/2026-12-13T01Z.jsonl.sigstore.json",
       "sigstore_bundle_manifest": "seals/2026-12-13T01Z.manifest.json.sigstore.json"
+    },
+    {
+      "batch_id": "2026-12-13T02Z",
+      "sealed_at_utc": "2026-12-13T02:49:49Z",
+      "n_seals": 600,
+      "dams_ok_count": 10,
+      "dams_failed_count": 0,
+      "drand_round": 34775555,
+      "drand_time_utc": "2026-12-13T02:47:09Z",
+      "merkle_root": "efc246547cbdb4cece64824d9329dfd3d5754cfa6d435ae2a642fe1a62e3678b",
+      "prev_chain_root": "8503acf1bd38e74ddbabcb939c112d6fe80167a79404dd783d82567aeb5729e8",
+      "chain_root": "c201746000d8d972cf8018f63d172b2f0c475b7217518b62db11b374844e4f11",
+      "jsonl_path": "seals/2026-12-13T02Z.jsonl",
+      "jsonl_sha256": "a29b10e899d9503695df8244c163b92d6d61472bb989ed1f18a81cffc85fbb5d",
+      "manifest_path": "seals/2026-12-13T02Z.manifest.json",
+      "sigstore_bundle_jsonl": "seals/2026-12-13T02Z.jsonl.sigstore.json",
+      "sigstore_bundle_manifest": "seals/2026-12-13T02Z.manifest.json.sigstore.json"
     }
   ],
-  "updated_at_utc": "2026-12-13T01:45:39Z",
-  "latest_chain_root": "8503acf1bd38e74ddbabcb939c112d6fe80167a79404dd783d82567aeb5729e8",
-  "total_prospective_seals_in_index": 1200
+  "updated_at_utc": "2026-12-13T02:49:49Z",
+  "latest_chain_root": "c201746000d8d972cf8018f63d172b2f0c475b7217518b62db11b374844e4f11",
+  "total_prospective_seals_in_index": 1200,
+  "batches_count": 3,
+  "latest_batch_id": "2026-12-13T02Z"
 }
