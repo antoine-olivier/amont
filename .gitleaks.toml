@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "SHA-256 file checksum for src/amont/api.py inside data/audit_manifest.json is a deterministic integrity hash, not an API key."
+paths = ['''^data/audit_manifest\.json$''']
+regexes = ['''"src/amont/api\.py":\s*"[0-9a-f]{64}"''']
