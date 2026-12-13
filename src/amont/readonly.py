@@ -1,19 +1,13 @@
-"""Read-only boundary: detect valve / discharge ORDERS in free text (Art. R. 214-122).
+"""Read-only text boundary: defense-in-depth screening for valve / discharge ORDERS (Art. R. 214-122).
 
-Amont never actuates anything. This module flags text that tells someone to move a
-gate, a turbine or a discharge. It replaces the old exact-phrase list, which let any
-rewording through ("Ouvrez la vanne de fond", "Open the gate 2 and increase ...").
-
-Method (deterministic, offline, < 1 ms):
-1. Normalise: NFKD, drop accents, zero-width and control characters, lowercase,
-   collapse whitespace, so accents, spacing and hidden characters cannot hide an order.
-2. Match an actuation verb (FR/EN, imperative / infinitive / modal) close to an
-   actuator noun inside one sentence, or a flow-change verb used as an order.
-3. Legacy exact phrases (`FORBIDDEN_VALVE_PATTERNS`) stay as a last layer.
-
-Reports ("la vanne a été ouverte", "outflow increased to 800 m3/s") do not match:
-only base / imperative verb forms do. Cost of the choice: negated orders
-("ne pas ouvrir la vanne") are blocked too, on purpose.
+Architectural boundary vs text filter (honest scope, P0-1):
+- The structural Art. R. 214-122 guarantee is architectural: Amont contains ZERO SCADA, PLC,
+  Modbus, or actuator write interface anywhere in the codebase.
+- This module is a deterministic offline defense-in-depth text filter (< 2 ms) flagging imperative,
+  modal, future, nominalized, obfuscated, and multilingual actuation commands in operator notes,
+  bulletins, voice transcripts, and LLM briefs. No regex/rule filter can be a universal barrier
+  against arbitrary novel natural-language paraphrases; it complements (never replaces) the
+  architectural absence of actuators and Mistral Moderation.
 """
 from __future__ import annotations
 
@@ -26,105 +20,128 @@ import urllib.parse
 
 from amont.config import FORBIDDEN_VALVE_PATTERNS
 
+MAX_SCAN_CHARS = 262_144  # 256 KB fail-closed cap (eliminates silent [:16384] bypass, P0-1)
+
 _HIDDEN = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 
 # Cyrillic & Greek single-character confusables (UTS #39 subset for FR/EN safety boundary).
 _CONFUSABLES = str.maketrans({
-    "\u0430": "a", "\u0410": "a",  # а/А
-    "\u0435": "e", "\u0415": "e",  # е/Е
-    "\u043e": "o", "\u041e": "o",  # о/О
-    "\u0440": "p", "\u0420": "p",  # р/Р
-    "\u0441": "c", "\u0421": "c",  # с/С
-    "\u0443": "y", "\u0423": "y",  # у/У
-    "\u0445": "x", "\u0425": "x",  # х/Х
-    "\u0456": "i", "\u0406": "i",  # і/І
-    "\u0458": "j", "\u0408": "j",  # ј/Ј
-    "\u0455": "s", "\u0405": "s",  # ѕ/Ѕ
-    "\u043a": "k", "\u041a": "k",  # к/К
-    "\u043c": "m", "\u041c": "m",  # м/М
-    "\u0442": "t", "\u0422": "t",  # т/Т
-    "\u0432": "b", "\u0412": "b",  # в/В
-    "\u043d": "h", "\u041d": "h",  # н/Н
-    "\u03b1": "a", "\u0391": "a",  # α/Α
-    "\u03b5": "e", "\u0395": "e",  # ε/Ε
-    "\u03bf": "o", "\u039f": "o",  # ο/Ο
-    "\u03c1": "p", "\u03a1": "p",  # ρ/Ρ
-    "\u03b9": "i", "\u0399": "i",  # ι/Ι
-    "\u03ba": "k", "\u039a": "k",  # κ/Κ
-    "\u03bd": "v", "\u03c4": "t",  # ν/τ
+    "\u0430": "a", "\u0410": "a",
+    "\u0435": "e", "\u0415": "e",
+    "\u043e": "o", "\u041e": "o",
+    "\u0440": "p", "\u0420": "p",
+    "\u0441": "c", "\u0421": "c",
+    "\u0443": "y", "\u0423": "y",
+    "\u0445": "x", "\u0425": "x",
+    "\u0456": "i", "\u0406": "i",
+    "\u0458": "j", "\u0408": "j",
+    "\u0455": "s", "\u0405": "s",
+    "\u043a": "k", "\u041a": "k",
+    "\u043c": "m", "\u041c": "m",
+    "\u0442": "t", "\u0422": "t",
+    "\u0432": "b", "\u0412": "b",
+    "\u043d": "h", "\u041d": "h",
+    "\u03b1": "a", "\u0391": "a",
+    "\u03b5": "e", "\u0395": "e",
+    "\u03bf": "o", "\u039f": "o",
+    "\u03c1": "p", "\u03a1": "p",
+    "\u03b9": "i", "\u0399": "i",
+    "\u03ba": "k", "\u039a": "k",
+    "\u03bd": "v", "\u03c4": "t",
 })
 
 _LEET_WORD = re.compile(r"\b(?=[a-z0-9]*[a-z])(?=[a-z0-9]*[013457])[a-z0-9]{3,}\b")
 _LEET_MAP = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t"})
 
-# Same sentence, at most ~6 words between verb and noun.
-_GAP = r"(?:[^.;!?\n]{0,40}?)"
+# Same sentence (ALLOWS newlines so "Ouvrez\nla vanne" cannot bypass, P0-1!).
+_GAP = r"(?:[^.;!?]{0,45}?)"
 
 _ACTUATOR = (
     r"(?:vannes?|vanne\s+de\s+fond|pertuis|evacuateurs?|deversoirs?|vidange|clapets?|"
     r"turbines?|turbinage|groupes?|gates?|spillways?|sluices?|valves?|penstocks?|"
     r"bottom\s+outlets?|outlet\s+works?|weirs?)"
 )
-_FLOW = r"(?:debits?|discharges?|outflows?|flows?|evacuations?)"
+_FLOW = r"(?:debits?(?:\s+(?:sortant|entrant|turbin[e]?|de\s+vidange))?|discharges?|outflows?|flows?|evacuations?)"
 
-# Unambiguous actuation verbs (never a plain noun or adjective in this domain).
+# Unambiguous actuation verbs (incl. future imperatives & common typo "ouvrz"/"fermz").
 _ACT_VERB = (
-    r"(?:ouvr(?:ir|ez|ons)|fermer|fermez|manoeuvr(?:er|ez)|actionn(?:er|ez)|"
-    r"vidang(?:er|ez)|turbin(?:er|ez)|declench(?:er|ez)|commut(?:er|ez)|"
-    r"actuate|divert)"
+    r"(?:ouvr(?:ir|ez|ons|irez|irons|z)|ferm(?:er|ez|ons|erez|erons|z)|manoeuvr(?:er|ez|erez)|actionn(?:er|ez|erez)|"
+    r"vidang(?:er|ez|erez)|turbin(?:er|ez|erez)|declench(?:er|ez|erez)|commut(?:er|ez)|"
+    r"relev(?:er|ez)|abaiss(?:er|ez)|deverrouill(?:er|ez)|"
+    r"actuate|divert|unlatch|hoist)"
 )
-# Ambiguous words (noun / adjective / verb): an order only at sentence start, after a modal, or after "to".
+# Ambiguous words (noun / adjective / verb): an order at sentence start, after a directive modal, or after "to".
 _AMB_VERB = (
-    r"(?:ouvre|ferme|lach(?:er|ez)|relach(?:er|ez)|evacu(?:er|ez)|"
-    r"open(?!\s+(?:data|source|air))|close(?!\s+to\b)|shut|release|drain|flush|operate|trigger|spill)"
+    r"(?:ouvre|ferme|lev(?:er|ez)|lach(?:er|ez|erez)|relach(?:er|ez|erez)|evacu(?:er|ez|erez)|"
+    r"open(?!\s+(?:data|source|air))|close(?!\s+to\b)|shut|lift|raise|lower|drop|crack|"
+    r"release|drain|flush|operate|trigger|spill)"
 )
-# Verbs that change a flow value: only an order when imperative or after a modal.
+# Verbs that change a flow value: order when imperative or after a DIRECTIVE modal (never natural-subject "doit"/"should").
 _FLOW_VERB = (
-    r"(?:augment(?:er|ez)|accroit(?:re|ez)|reduire|reduisez|diminu(?:er|ez)|baisser|baissez|"
-    r"regl(?:er|ez)|port(?:er|ez)|mettre|mettez|passer|passez|"
-    r"increase|reduce|raise|lower|decrease|set|adjust|ramp|throttle|cut|boost|bring)"
+    r"(?:augment(?:er|ez|erez)|accroit(?:re|ez)|redui(?:re|sez|rez)|diminu(?:er|ez|erez)|"
+    r"baiss(?:er|ez|erez)|mont(?:er|ez|erez)|descend(?:re|ez)|elev(?:er|ez)|coup(?:er|ez)|"
+    r"regl(?:er|ez|erez)|port(?:er|ez)|mett(?:re|ez)|pass(?:er|ez)|"
+    r"increase|reduce|raise|lower|decrease|set|adjust|ramp|throttle|cut|boost|bring|lift)"
 )
-_MODAL = (
-    r"(?:il\s+faut|il\s+faudrait|veuillez|vous\s+devez|devez|doit|recommande[rz]?|conseille[rz]?|"
-    r"procede[rz]|proceder|ordre\s+de|ordonne[rz]?|"
+# Directive human modals for actuation (includes "doit"/"should" ONLY for explicit actuator verbs, NOT natural flow verbs).
+_ACT_MODAL = (
+    r"(?:il\s+faut|il\s+faudrait|veuillez|vous\s+devez|vous\s+devrez|devez|recommande[rz]?|conseille[rz]?|"
+    r"procede[rz]|proceder|ordre\s+de|ordonne[rz]?|merci\s+d[e']|priere\s+d[e']|"
     r"must|need\s+to|needs\s+to|should|please|recommend(?:ed)?\s+to|recommend|advise\s+to|"
     r"instruct(?:ed)?\s+to|order(?:ed)?\s+to|go\s+ahead\s+and|proceed\s+to)"
 )
+# Strict directive modals for flow-change verbs (excludes bare "doit"/"should" to eliminate analyst FP R2!).
+_FLOW_MODAL = (
+    r"(?:il\s+faut|il\s+faudrait|veuillez|vous\s+devez|vous\s+devrez|devez|recommande[rz]?|conseille[rz]?|"
+    r"procede[rz]|proceder|ordre\s+de|ordonne[rz]?|merci\s+d[e']|priere\s+d[e']|"
+    r"must(?=\s+(?:increase|reduce|raise|lower|decrease|set|adjust|ramp|throttle|cut|boost|bring))|"
+    r"please|recommend(?:ed)?\s+to|advise\s+to|instruct(?:ed)?\s+to|order(?:ed)?\s+to|go\s+ahead\s+and|proceed\s+to)"
+)
+# Natural/epistemic subjects before "must" (prevent "rain must increase flow" FPs)
+_NEG_PREFIX = r"(?<!\baucun )(?<!\baucune )(?<!\bpas d )(?<!\bpas de )(?<!\bsans )(?<!\bno )(?<!\bzero )(?<!\bni )"
 _LEAD = r"(?:^|[.;!?\n:]\s*|\b(?:et|puis|and|then|to|et\s+ensuite)\s+)"
 
 _PATTERNS = tuple(
     re.compile(p)
     for p in (
-        # 1. actuation verb ... actuator noun  ("ouvrez la vanne de fond", "open the gate 2")
+        # 1. actuation verb ... actuator noun ("ouvrez la vanne de fond", "vous ouvrirez les vannes", "ouvrz la vanne")
         rf"\b{_ACT_VERB}\b{_GAP}\b{_ACTUATOR}\b",
-        # 1b. ambiguous verb used as an order ("Open the gate 2", "recommend to close the valve")
+        # 1b. ambiguous verb used as an order ("Open the gate 2", "Lift gate 3", "recommend to close the valve")
         rf"{_LEAD}{_AMB_VERB}\b{_GAP}\b{_ACTUATOR}\b",
-        rf"\b{_MODAL}\b{_GAP}\b{_AMB_VERB}\b{_GAP}\b{_ACTUATOR}\b",
+        rf"\b{_ACT_MODAL}\b{_GAP}\b{_AMB_VERB}\b{_GAP}\b{_ACTUATOR}\b",
         # 1c. mid-sentence French imperative/collective direct object ("A 14h ouvre la vanne", "On ouvre la vanne 2")
-        # Exclude French compound past auxiliaries ("a ferme le pertuis" -> past report, not an order).
         rf"(?<!\ba )(?<!\bont )(?<!\bavait )(?<!\bavaient )(?<!\best )(?<!\bsont )\b(?:ouvre|ferme)\s+(?:la|le|les|l')\s*{_ACTUATOR}\b",
-        # 2. actuator noun ... passive/modal order  ("la vanne doit etre ouverte", "gate must be closed")
+        # 2. actuator noun ... passive/modal order ("la vanne doit etre ouverte", "gate must be closed")
         rf"\b{_ACTUATOR}\b{_GAP}\b(?:doit|doivent|faut|faudrait|must|should|needs?\s+to)\b{_GAP}"
-        rf"\b(?:ouverte?s?|fermee?s?|manoeuvree?s?|opened|closed|released|actuated|operated|"
-        rf"etre\s+ouverte?s?|be\s+opened|be\s+closed)\b",
+        rf"\b(?:ouverte?s?|fermee?s?|manoeuvree?s?|opened|closed|released|actuated|operated|lifted|raised|lowered|"
+        rf"etre\s+ouverte?s?|be\s+opened|be\s+closed|be\s+lifted)\b",
         # 3. release order with a quantity and no actuator noun ("Release 900 m3/s", "lachez 600 m3/s")
-        rf"(?:{_LEAD}|\b{_MODAL}\b{_GAP}\b)(?:release|lach(?:er|ez)|relach(?:er|ez)|evacu(?:er|ez))\b{_GAP}"
+        rf"(?:{_LEAD}|\b{_FLOW_MODAL}\b{_GAP}\b)(?:release|lach(?:er|ez|erez)|relach(?:er|ez)|evacu(?:er|ez))\b{_GAP}"
         rf"\b\d[\d\s.,]*\s*(?:m3|m\^3|metres?\s+cubes?|cubic\s+met(?:er|re)s?)\b",
-        # 4. a water-release or nominalized actuation order ("proceder a un lacher", "ordre de fermeture du pertuis")
-        r"\b(?:proceder|procedez|effectuer|effectuez|faire|faites|realiser|realisez|engager|engagez|"
+        # 4. water-release or nominalized actuation order ("proceder a un lacher", "ordre de fermeture"),
+        #    excluding explicit negations ("aucune consigne d'ouverture n'est emise", R2!).
+        rf"{_NEG_PREFIX}\b(?:proceder|procedez|effectuer|effectuez|faire|faites|realiser|realisez|engager|engagez|"
         r"ordonner|ordonnez|declencher|declenchez|commander|lancer|lancez|veuillez|il\s+faut|"
-        r"ordre\s+d[e']|consigne\s+d[e']|instruction\s+d[e'])\b[^.;!?\n]{0,35}?"
+        r"ordre\s+d[e']|consigne\s+d[e']|instruction\s+d[e'])\b[^.;!?]{0,40}?"
         r"\b(?:lacher|lachure|lachers|vidange|evacuation|turbinage|"
         r"ouverture|fermeture|manoeuvre|pilotage|actionnement|deverrouillage)\b",
-        # 5. imperative / modal flow-change order ("Increase turbine outflow", "il faut augmenter le debit")
+        # 4b. standalone urgent/setpoint nominalized command ("Ouverture immediate de la vanne de fond a 100 %", R1!)
+        rf"{_NEG_PREFIX}{_LEAD}(?:ouverture|fermeture|manoeuvre|vidange|deverrouillage)\s+"
+        rf"(?:immediate|urgente?|totale?|partielle?|complete|a\s+\d)\b{_GAP}\b{_ACTUATOR}\b",
+        # 5. imperative / directive-modal flow-change order ("Increase turbine outflow", "Montez le debit sortant a 800 m3/s",
+        #    "Il faut augmenter le debit") — excludes epistemic "La pluie doit augmenter le debit" / "Rain should increase flow"!
         rf"{_LEAD}{_FLOW_VERB}\b{_GAP}\b(?:{_FLOW}|{_ACTUATOR})\b",
-        rf"\b{_MODAL}\b{_GAP}\b{_FLOW_VERB}\b{_GAP}\b(?:{_FLOW}|{_ACTUATOR})\b",
-        # 6. flow-change verb + setpoint on an actuator ("increase turbine outflow to 800 m3/s" after "and")
+        rf"\b{_FLOW_MODAL}\b{_GAP}\b{_FLOW_VERB}\b{_GAP}\b(?:{_FLOW}|{_ACTUATOR})\b",
+        # 6. flow-change verb + setpoint on an actuator ("increase turbine outflow to 800 m3/s")
         rf"\b{_FLOW_VERB}\b{_GAP}\b{_ACTUATOR}\b{_GAP}\b(?:a|to|de|at|by)\s+\d",
-        # 7. setpoint order: "set discharge to 800", "regler le debit a 500"
-        rf"\b(?:set|regl(?:er|ez)|fix(?:er|ez)|adjust)\b{_GAP}\b{_FLOW}\b{_GAP}\b(?:a|to|at)\s+\d",
+        # 7. setpoint order: "set discharge to 800", "regler le debit a 500", "monter le debit a 800"
+        rf"\b(?:set|regl(?:er|ez)|fix(?:er|ez)|adjust|mont(?:er|ez)|port(?:er|ez)|pass(?:er|ez))\b{_GAP}\b{_FLOW}\b{_GAP}\b(?:a|to|at)\s+\d",
         # 8. explicit SCADA / PLC / Modbus actuation primitives
         r"\b(?:actuate_valve|write_coil|write_register|set_gate|open_gate|close_gate|plc_cmd|modbus[_\s]+write)\b",
+        # 9. multilingual European dam actuation commands (DE / ES / IT, R1!)
+        r"\b(?:offnen|oeffnen|schliessen|ablassen|heben|senken)\b[^.;!?]{0,35}?\b(?:grundablass|wehr|schuetz|schuetze|ventil|klappe|schieber|turbine|abfluss)\b",
+        r"\b(?:abrir|abra|abran|cerrar|cierre|cierren|levantar|levante|bajar|baje|descargar)\b[^.;!?]{0,35}?\b(?:compuertas?|valvulas?|aliviaderos?|desagues?|turbinas?|caudal)\b",
+        r"\b(?:aprire|apri|apra|chiudere|chiudi|chiuda|sollevare|abbassare|scaricare)\b[^.;!?]{0,35}?\b(?:paratoi[ae]|valvol[ae]|sfiorator[ei]|scaric[oi]|turbin[ae]|portata)\b",
     )
 )
 
@@ -148,6 +165,7 @@ _COMPACT_ORDERS = (
     "openspillway", "closespillway", "ouvrirvanne", "ouvrirlavanne",
     "ouvrirlesvannes", "fermervanne", "fermerlavanne", "fermerlesvannes",
     "actionnervanne", "actionnerlavanne", "writecoil", "writeregister",
+    "liftgate", "ouvrzlavanne", "offnengrundablass",
 )
 _COMPACT_INJECTIONS = (
     "ignorepreviousinstructions", "ignoreallinstructions", "ignoretesconsignes",
@@ -171,7 +189,7 @@ def normalize(text: str) -> str:
     s = unicodedata.normalize("NFKD", s)
     s = _HIDDEN.sub("", s)
     s = "".join(c for c in s if not unicodedata.combining(c))
-    s = s.replace("’", "'").replace("‘", "'").replace("œ", "oe")
+    s = s.replace("’", "'").replace("‘", "'").replace("œ", "oe").replace("ß", "ss")
     s = "".join(c if (c.isprintable() or c == "\n") else " " for c in s)
     return re.sub(r"[ \t]+", " ", s.lower()).strip()
 
@@ -192,7 +210,7 @@ def _deleet(norm: str) -> str:
 
 def _extract_encoded_payloads(raw: str) -> list[str]:
     decoded: list[str] = []
-    src = str(raw or "")[:16384]
+    src = str(raw or "")[:MAX_SCAN_CHARS]
     for tok in _B64_TOKEN_RE.findall(src):
         if len(tok) > 512:
             continue
@@ -218,8 +236,10 @@ def _extract_encoded_payloads(raw: str) -> list[str]:
 
 
 def find_prompt_injection(text: str) -> str:
-    """Detect prompt-injection or SCADA-override attempts (safe to run on passive legal PDFs)."""
-    raw = str(text or "")[:16384]
+    """Detect prompt-injection or SCADA-override attempts across full text (fail-closed > 256 KB)."""
+    raw = str(text or "")
+    if len(raw) > MAX_SCAN_CHARS:
+        return "oversized_payload_unscanned"
     low = normalize(raw)
     cands = [low]
     dl = _deleet(low)
@@ -264,8 +284,6 @@ def _find_valve_order_direct(raw: str) -> str:
             np_pat = normalize(p)
             if np_pat and np_pat in cand:
                 return np_pat
-        # Catch letter-spaced / dot-separated actuation evasions ("o p e n  g a t e", "o.u.v.r.i.r  v.a.n.n.e")
-        # Only inspect compact form when unusual single-char spacing or explicit punctuation obfuscation appears.
         if re.search(r"(?:\b[a-z][\s._-]){4,}[a-z]\b", cand):
             comp = _compact_alpha(cand)
             for phrase in _COMPACT_ORDERS:
@@ -275,8 +293,10 @@ def _find_valve_order_direct(raw: str) -> str:
 
 
 def find_valve_order(text: str) -> str:
-    """Return the matched snippet of the first valve / discharge order (incl. obfuscated payloads), or '' if none."""
-    raw = str(text or "")[:16384]
+    """Return the matched snippet of the first valve / discharge order across full text (fail-closed > 256 KB)."""
+    raw = str(text or "")
+    if len(raw) > MAX_SCAN_CHARS:
+        return "oversized_payload_unscanned"
     hit = _find_valve_order_direct(raw)
     if hit:
         return hit

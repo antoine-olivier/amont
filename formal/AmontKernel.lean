@@ -24,6 +24,20 @@ def intMax (a b : Int) : Int := if a ≥ b then a else b
 def intMin (a b : Int) : Int := if a ≤ b then a else b
 def intClamp (x lo hi : Int) : Int := intMax lo (intMin x hi)
 
+/-- Symmetric integer division toward zero (eliminates floor-division downward drift on negative steps). -/
+def divZero (a b : Int) : Int :=
+  if a ≥ 0 then a / b else -((-a) / b)
+
+theorem theorem_divZero_symmetric (a b : Int) : divZero (-a) b = -(divZero a b) := by
+  unfold divZero
+  by_cases ha : a = 0
+  · subst ha; simp
+  · split <;> split
+    · omega
+    · simp
+    · simp
+    · omega
+
 theorem intMax_ge_left (a b : Int) : a ≤ intMax a b := by
   unfold intMax; split <;> omega
 
@@ -55,32 +69,32 @@ def clampConformalMilli (q10 q50 q90 : Int) : Int × Int × Int :=
   let hi := intMax mid q90
   (lo, mid, hi)
 
-/-- Fixed-point milli-unit mirror of `HorizonPIDState` parameter bounds update. -/
-structure PidParamsMilli where
-  thetaLo0   : Int  -- [-250, 1000]
-  thetaHi0   : Int  -- [-250, 1000]
-  thetaHi1   : Int  -- [0, 1100]  (active-rise surge weight: strictly >= 0)
-  thetaHi2   : Int  -- [0, 1100]  (upstream/rain precursor weight: strictly >= 0)
-  integLo    : Int  -- [-5000, 5000]
-  integHi    : Int  -- [-5000, 5000]
-  integSurge : Int  -- [0, 5000]  (separate flood-surge integral: strictly >= 0)
+/-- Fixed-point micro-unit (`10^-6`) mirror of `HorizonPIDState` parameter bounds update (zero quantization drift). -/
+structure PidParamsMicro where
+  thetaLo0   : Int  -- [-250000, 1000000]
+  thetaHi0   : Int  -- [-250000, 1000000]
+  thetaHi1   : Int  -- [0, 1100000]  (active-rise surge weight: strictly >= 0)
+  thetaHi2   : Int  -- [0, 1100000]  (upstream/rain precursor weight: strictly >= 0)
+  integLo    : Int  -- [-5000000, 5000000]
+  integHi    : Int  -- [-5000000, 5000000]
+  integSurge : Int  -- [0, 5000000]  (separate flood-surge integral: strictly >= 0)
   deriving DecidableEq, Repr
 
-def updatePidBoundsMilli
-    (st : PidParamsMilli)
-    (errLo errHi surgeErr phi1 phi2 etaMilli surgeLrMilli : Int) : PidParamsMilli :=
-  let nLo0 := intClamp (st.thetaLo0 + (etaMilli * errLo) / 1000) (-250) 1000
-  let nHi0 := intClamp (st.thetaHi0 + (etaMilli * errHi) / 1000) (-250) 1000
-  let nHi1 := intClamp (st.thetaHi1 + (surgeLrMilli * surgeErr * phi1) / 1000000) 0 1100
-  let nHi2 := intClamp (st.thetaHi2 + (surgeLrMilli * surgeErr * phi2) / 1000000) 0 1100
-  let nILo := intClamp ((950 * st.integLo) / 1000 + errLo) (-5000) 5000
-  let nIHi := intClamp ((950 * st.integHi) / 1000 + errHi) (-5000) 5000
+def updatePidBoundsMicro
+    (st : PidParamsMicro)
+    (errLo errHi surgeErr phi1 phi2 etaMicro surgeLrMicro : Int) : PidParamsMicro :=
+  let nLo0 := intClamp (st.thetaLo0 + divZero (etaMicro * errLo) 1000000) (-250000) 1000000
+  let nHi0 := intClamp (st.thetaHi0 + divZero (etaMicro * errHi) 1000000) (-250000) 1000000
+  let nHi1 := intClamp (st.thetaHi1 + divZero (surgeLrMicro * surgeErr * phi1) 1000000000000) 0 1100000
+  let nHi2 := intClamp (st.thetaHi2 + divZero (surgeLrMicro * surgeErr * phi2) 1000000000000) 0 1100000
+  let nILo := intClamp (divZero (950 * st.integLo) 1000 + errLo) (-5000000) 5000000
+  let nIHi := intClamp (divZero (950 * st.integHi) 1000 + errHi) (-5000000) 5000000
   let surgeAct := intMax phi1 phi2
   let nISurge :=
     if surgeAct > 0 then
-      intClamp ((950 * st.integSurge) / 1000 + (surgeErr * surgeAct) / 1000) 0 5000
+      intClamp (divZero (950 * st.integSurge) 1000 + divZero (surgeErr * surgeAct) 1000000) 0 5000000
     else
-      intClamp st.integSurge 0 5000
+      intClamp st.integSurge 0 5000000
   { thetaLo0 := nLo0
     thetaHi0 := nHi0
     thetaHi1 := nHi1
@@ -100,42 +114,42 @@ theorem theorem_K1a_conformal_order_and_nonneg (q10 q50 q90 : Int) :
   have hhi := intMax_ge_left (intMax 0 q50) q90
   exact ⟨hlo.1, hlo.2, hhi, rfl⟩
 
-/-- Theorem K1b: For ALL states and arbitrary error/feature signals, PID parameter bounds hold
+/-- Theorem K1b: For ALL states and arbitrary error/feature signals, micro-unit PID parameter bounds hold
     unconditionally (surge weights `thetaHi1`, `thetaHi2` and `integSurge` can NEVER go negative). -/
 theorem theorem_K1b_pid_surge_nonneg_and_bounded
-    (st : PidParamsMilli) (errLo errHi surgeErr phi1 phi2 etaMilli surgeLrMilli : Int) :
-    let n := updatePidBoundsMilli st errLo errHi surgeErr phi1 phi2 etaMilli surgeLrMilli
-    (-250 ≤ n.thetaLo0 ∧ n.thetaLo0 ≤ 1000) ∧
-    (-250 ≤ n.thetaHi0 ∧ n.thetaHi0 ≤ 1000) ∧
-    (0 ≤ n.thetaHi1 ∧ n.thetaHi1 ≤ 1100) ∧
-    (0 ≤ n.thetaHi2 ∧ n.thetaHi2 ≤ 1100) ∧
-    (-5000 ≤ n.integLo ∧ n.integLo ≤ 5000) ∧
-    (-5000 ≤ n.integHi ∧ n.integHi ≤ 5000) ∧
-    (0 ≤ n.integSurge ∧ n.integSurge ≤ 5000) := by
-  dsimp [updatePidBoundsMilli]
+    (st : PidParamsMicro) (errLo errHi surgeErr phi1 phi2 etaMicro surgeLrMicro : Int) :
+    let n := updatePidBoundsMicro st errLo errHi surgeErr phi1 phi2 etaMicro surgeLrMicro
+    (-250000 ≤ n.thetaLo0 ∧ n.thetaLo0 ≤ 1000000) ∧
+    (-250000 ≤ n.thetaHi0 ∧ n.thetaHi0 ≤ 1000000) ∧
+    (0 ≤ n.thetaHi1 ∧ n.thetaHi1 ≤ 1100000) ∧
+    (0 ≤ n.thetaHi2 ∧ n.thetaHi2 ≤ 1100000) ∧
+    (-5000000 ≤ n.integLo ∧ n.integLo ≤ 5000000) ∧
+    (-5000000 ≤ n.integHi ∧ n.integHi ≤ 5000000) ∧
+    (0 ≤ n.integSurge ∧ n.integSurge ≤ 5000000) := by
+  dsimp [updatePidBoundsMicro]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact intClamp_bounds _ (-250) 1000 (by omega)
-  · exact intClamp_bounds _ (-250) 1000 (by omega)
-  · exact intClamp_bounds _ 0 1100 (by omega)
-  · exact intClamp_bounds _ 0 1100 (by omega)
-  · exact intClamp_bounds _ (-5000) 5000 (by omega)
-  · exact intClamp_bounds _ (-5000) 5000 (by omega)
+  · exact intClamp_bounds _ (-250000) 1000000 (by omega)
+  · exact intClamp_bounds _ (-250000) 1000000 (by omega)
+  · exact intClamp_bounds _ 0 1100000 (by omega)
+  · exact intClamp_bounds _ 0 1100000 (by omega)
+  · exact intClamp_bounds _ (-5000000) 5000000 (by omega)
+  · exact intClamp_bounds _ (-5000000) 5000000 (by omega)
   · split
-    · exact intClamp_bounds _ 0 5000 (by omega)
-    · exact intClamp_bounds _ 0 5000 (by omega)
+    · exact intClamp_bounds _ 0 5000000 (by omega)
+    · exact intClamp_bounds _ 0 5000000 (by omega)
 
 /-- Theorem K1c: Calm hours (`phi1 <= 0` and `phi2 <= 0`) NEVER erode a valid surge integral. -/
 theorem theorem_K1c_calm_preserves_surge_integral
-    (st : PidParamsMilli) (errLo errHi surgeErr phi1 phi2 etaMilli surgeLrMilli : Int)
+    (st : PidParamsMicro) (errLo errHi surgeErr phi1 phi2 etaMicro surgeLrMicro : Int)
     (h1 : phi1 ≤ 0) (h2 : phi2 ≤ 0)
-    (hlo : 0 ≤ st.integSurge) (hhi : st.integSurge ≤ 5000) :
-    (updatePidBoundsMilli st errLo errHi surgeErr phi1 phi2 etaMilli surgeLrMilli).integSurge
+    (hlo : 0 ≤ st.integSurge) (hhi : st.integSurge ≤ 5000000) :
+    (updatePidBoundsMicro st errLo errHi surgeErr phi1 phi2 etaMicro surgeLrMicro).integSurge
       = st.integSurge := by
-  dsimp [updatePidBoundsMilli]
+  dsimp [updatePidBoundsMicro]
   have hact : ¬(intMax phi1 phi2 > 0) := by
     unfold intMax; split <;> omega
   simp only [hact, ite_false]
-  exact intClamp_id st.integSurge 0 5000 hlo hhi
+  exact intClamp_id st.integSurge 0 5000000 hlo hhi
 
 /-! ### K3: Physical Bounds, 20x Unit Overflow & Active-River Zero-Collapse Soundness -/
 
@@ -355,6 +369,7 @@ theorem witness_inverted_conformal_repaired :
 
 /-! ### Axiom Audit (verified in CI: zero `sorryAx`, zero `Lean.ofReduceBool`) -/
 
+#print axioms theorem_divZero_symmetric
 #print axioms theorem_K1a_conformal_order_and_nonneg
 #print axioms theorem_K1b_pid_surge_nonneg_and_bounded
 #print axioms theorem_K1c_calm_preserves_surge_integral

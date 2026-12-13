@@ -214,6 +214,9 @@ def run_eval(data_dir: Path, include_hgbt: bool = True) -> dict[str, Any]:
     npz = np.load(data_dir / "p2_dataset.npz")
     p2_res = json.loads((data_dir / "proof_p2_results.json").read_text(encoding="utf-8"))
     p2_by_dam = {d["id"]: d for d in p2_res.get("per_dam", p2_res.get("dams", []))}
+    t_preds_path = data_dir / "p2_timestral_preds.npz"
+    t_preds_npz = np.load(t_preds_path) if t_preds_path.is_file() else None
+    t_origin_idx = {int(o): i for i, o in enumerate(t_preds_npz["origins"])} if t_preds_npz is not None else {}
 
     n_hours = int(cat["n_hours"])
     horizon = 12
@@ -221,6 +224,8 @@ def run_eval(data_dir: Path, include_hgbt: bool = True) -> dict[str, Any]:
     test_origins = list(range(test_start, n_hours - horizon, 3))
 
     arms = ["PERSIST", "SEASONAL_24H", "RIDGE_ARX_LOG"] + (["HGBT_DIRECT_Q"] if include_hgbt else [])
+    if t_preds_npz is not None:
+        arms.extend(["TIMESTRAL_T_FULL_ORACLE", "TIMESTRAL_T_FULL_NWP_DAY1"])
 
     # Pooled arrays across all 10 dams
     pooled = {
@@ -261,6 +266,7 @@ def run_eval(data_dir: Path, include_hgbt: bool = True) -> dict[str, Any]:
         ridge_cache: dict[tuple[int, int], tuple[np.ndarray, float, float]] = {}
 
         dam_recs: list[dict[str, Any]] = []
+        dam_orig_mae = {band: {a: [] for a in arms} for band in ("1_6h", "7_12h")}
         for o in test_origins:
             y_last = float(Y[0, o - 1])
             if not np.isfinite(y_last):
@@ -336,6 +342,18 @@ def run_eval(data_dir: Path, include_hgbt: bool = True) -> dict[str, Any]:
                     hq90 = max(hq50, math.expm1(max(0.0, l_base + d90)))
                     preds_cell["HGBT_DIRECT_Q"] = (hq10, hq50, hq90)
 
+                if t_preds_npz is not None and o in t_origin_idx:
+                    ti = t_origin_idx[o]
+                    for t_arm, npz_suffix in (
+                        ("TIMESTRAL_T_FULL_ORACLE", "T_FULL_oracle"),
+                        ("TIMESTRAL_T_FULL_NWP_DAY1", "T_FULL_nwp_day1"),
+                    ):
+                        row_q = t_preds_npz[f"{dam_id}__{npz_suffix}"][ti, h - 1]
+                        if np.isfinite(row_q).all():
+                            preds_cell[t_arm] = (float(row_q[0]), float(row_q[1]), float(row_q[2]))
+                        else:
+                            preds_cell[t_arm] = (p_q10, p_q50, p_q90)
+
                 band = "1_6h" if h <= 6 else "7_12h"
                 for a in arms:
                     q10, q50, q90 = preds_cell[a]
@@ -352,7 +370,9 @@ def run_eval(data_dir: Path, include_hgbt: bool = True) -> dict[str, Any]:
             for band in ("1_6h", "7_12h"):
                 if orig_errs[band]["PERSIST"]:
                     for a in arms:
-                        origin_mae[band][a].append(float(np.mean(orig_errs[band][a])))
+                        m_val = float(np.mean(orig_errs[band][a]))
+                        origin_mae[band][a].append(m_val)
+                        dam_orig_mae[band][a].append(m_val)
 
         # Dam-level summary + rising-only top 15% slice
         rises = np.array([r["rise"] for r in dam_recs])
@@ -393,6 +413,17 @@ def run_eval(data_dir: Path, include_hgbt: bool = True) -> dict[str, Any]:
             "Timestral_T_FULL_1_6h_ratio": t_full_16,
             "Timestral_T_FULL_7_12h_ratio": t_full_712,
         }
+        # Exact per-dam paired Timestral vs HGBT HLN-HAC DM test + 24h block-bootstrap CI (P1-4)
+        if include_hgbt and t_preds_npz is not None:
+            for band in ("1_6h", "7_12h"):
+                tf_arr = np.array(dam_orig_mae[band]["TIMESTRAL_T_FULL_NWP_DAY1"], dtype=np.float64)
+                hg_arr = np.array(dam_orig_mae[band]["HGBT_DIRECT_Q"], dtype=np.float64)
+                ci_th = block_bootstrap_ratio_ci(tf_arr, hg_arr, block_size=8, n_boot=1000)
+                dam_row[f"timestral_nwp_vs_hgbt_{band}"] = {
+                    "ratio_mae": round(float(np.mean(tf_arr) / max(np.mean(hg_arr), 1e-9)), 4),
+                    "ci95_blockboot": list(ci_th),
+                    "dm_hln_hac": dm_hln_hac(tf_arr, hg_arr, lag_trunc=4),
+                }
         # Identify honest winner on 1-6h among baselines + Timestral T_FULL
         all_16 = {**dam_row["ratios_1_6h"], **({"T_FULL": t_full_16} if t_full_16 is not None else {})}
         dam_row["best_1_6h"] = min(all_16, key=lambda k: all_16[k])
@@ -433,10 +464,46 @@ def run_eval(data_dir: Path, include_hgbt: bool = True) -> dict[str, Any]:
             "wins_vs_seasonal_24h": sum(1 for d in per_dam_out if d[f"Timestral_T_FULL_{band}_ratio"] < d[f"ratios_{band}"]["SEASONAL_24H"]),
             "wins_vs_hgbt": sum(1 for d in per_dam_out if include_hgbt and d[f"Timestral_T_FULL_{band}_ratio"] < d[f"ratios_{band}"]["HGBT_DIRECT_Q"]),
         }
+        if include_hgbt and t_preds_npz is not None:
+            tf_nwp_o = np.array(origin_mae[band]["TIMESTRAL_T_FULL_NWP_DAY1"], dtype=np.float64)
+            hg_o = np.array(origin_mae[band]["HGBT_DIRECT_Q"], dtype=np.float64)
+            ci_p = block_bootstrap_ratio_ci(tf_nwp_o, hg_o, block_size=8, n_boot=1000)
+            sig_wins = sum(
+                1 for d in per_dam_out
+                if d.get(f"timestral_nwp_vs_hgbt_{band}", {}).get("dm_hln_hac", {}).get("dm_stat", 0) < 0
+                and (d.get(f"timestral_nwp_vs_hgbt_{band}", {}).get("dm_hln_hac", {}).get("p_value_two_sided") or 1.0) < 0.05
+            )
+            band_out["Timestral_T_FULL_NWP_vs_HGBT_paired"] = {
+                "pooled_mae_ratio": round(float(np.mean(tf_nwp_o) / max(np.mean(hg_o), 1e-9)), 4),
+                "ci95_blockboot": list(ci_p),
+                "dm_hln_hac": dm_hln_hac(tf_nwp_o, hg_o, lag_trunc=4),
+                "significant_dam_wins_p05": sig_wins,
+            }
         agg[band] = band_out
 
+    # Rising/flood regime separate scores (P1-4)
+    rise_err_p = np.array(pooled["rising_top15"]["PERSIST"]["err"], dtype=np.float64)
+    rising_out: dict[str, Any] = {}
+    for a in arms:
+        ea = np.array(pooled["rising_top15"][a]["err"], dtype=np.float64)
+        ya = np.array(pooled["rising_top15"][a]["y"], dtype=np.float64)
+        q10a = np.array(pooled["rising_top15"][a]["q10"], dtype=np.float64)
+        q90a = np.array(pooled["rising_top15"][a]["q90"], dtype=np.float64)
+        rising_out[a] = {
+            "n_cells": int(len(ea)),
+            "pooled_ratio_vs_persist": round(float(np.mean(ea) / max(np.mean(rise_err_p), 1e-9)), 4),
+            "cov_q10_q90_pct": round(100.0 * float(np.mean((ya >= q10a) & (ya <= q90a))), 1),
+            "winkler_80": round(winkler_score(ya, q10a, q90a, alpha=0.20), 3),
+        }
+    agg["rising_top15_flood_regime"] = rising_out
+
     return {
-        "eval": "EVAL-1-leak-free-baselines-hac",
+        "eval": "EVAL-1-leak-free-baselines-hac-v2",
+        "window_disclosure": (
+            "Single 28-day post-release window (2026-11-07..2026-12-05); local tabular baselines "
+            "(Ridge, HGBT) are trained causally on 8-26 days per dam (12h purge). Multi-season "
+            "evaluation is ongoing via the live hourly prospective ledger."
+        ),
         "runtime_s": round(time.perf_counter() - t0, 2),
         "n_dams": len(per_dam_out),
         "purge_hours": 12,

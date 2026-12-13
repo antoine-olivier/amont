@@ -3,21 +3,35 @@
 Zero dead code: every function here is executed in production by `conformal.py` and `detector.py`
 and differentially verified bit-for-bit against Lean 4.36.0 (`scripts/verify_lean_differential.py`):
 - `clamp_conformal_milli` / `enforce_conformal_bounds`: K1a order & non-negativity invariant.
-- `update_pid_bounds_milli`: K1b/K1c non-negative flood-surge weights & bounded integral stability.
+- `update_pid_bounds_micro`: K1b/K1c micro-unit (`10^-6`) symmetric-truncation flood-surge bounds
+  (zero floor-division bias on negative steps, P2-4).
 - `check_physical_bounds_milli`: K3a/K3b/K3c negative, ingestion rejection, 20x unit jump & zero-collapse.
-- `step_quarantine_state` / `run_quarantine_stream`: K2a/K2b anti-self-poisoning baseline automaton.
+- `step_quarantine_state` / `run_quarantine_stream`: K2a/K2b anti-self-poisoning baseline automaton
+  with strict `PhysicalVerdict` Enum validation (rejects unknown strings with `ValueError`, P2-7).
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
-KERNEL_VERSION = "amont-lean-4.36.0-kernel-v1"
+KERNEL_VERSION = "amont-lean-4.36.0-kernel-v2"
 UNIT_JUMP_MULT: int = 20
 UNIT_JUMP_FLOOR_MILLI: int = 10_000   # 10.0 m^3/s
 ACTIVE_RIVER_MIN_MILLI: int = 5_000   # 5.0 m^3/s
+
+
+class PhysicalVerdict(str, Enum):
+    OK = "ok"
+    MISSING_DATA = "missingData"
+    UNIT_ERROR = "unitError"
+    ZERO_COLLAPSE = "zeroCollapse"
+
+
+VALID_PHYSICAL_VERDICTS = frozenset(v.value for v in PhysicalVerdict)
 
 
 def _ediv(a: int, b: int) -> int:
@@ -26,9 +40,15 @@ def _ediv(a: int, b: int) -> int:
         return 0
     if b > 0:
         return a // b
-    # For b < 0, Lean's Int.ediv satisfies a = b*q + r with 0 <= r < |b|
-    q, r = divmod(a, -b)
+    q, _r = divmod(a, -b)
     return -q
+
+
+def _div_zero(a: int, b: int) -> int:
+    """Exact mirror of `AmontKernel.divZero`: symmetric integer truncation toward zero."""
+    if a >= 0:
+        return _ediv(a, b)
+    return -_ediv(-a, b)
 
 
 def _int_max(a: int, b: int) -> int:
@@ -44,15 +64,29 @@ def _int_clamp(x: int, lo: int, hi: int) -> int:
 
 
 def to_milli(x: float) -> int:
-    return int(round(float(x) * 1000.0))
+    fx = float(x)
+    if not math.isfinite(fx):
+        raise ValueError(f"Non-finite value for to_milli: {x!r}")
+    return int(round(fx * 1000.0))
 
 
 def from_milli(m: int) -> float:
     return float(m) / 1000.0
 
 
+def to_micro(x: float) -> int:
+    fx = float(x)
+    if not math.isfinite(fx):
+        raise ValueError(f"Non-finite value for to_micro: {x!r}")
+    return int(round(fx * 1_000_000.0))
+
+
+def from_micro(m: int) -> float:
+    return float(m) / 1_000_000.0
+
+
 # ---------------------------------------------------------------------------
-# K1: Conformal Order, Non-Negativity & Log-CQR-PID Parameter Stability
+# K1: Conformal Order, Non-Negativity & Log-CQR-PID Micro-Unit Stability
 # ---------------------------------------------------------------------------
 def clamp_conformal_milli(q10_milli: int, q50_milli: int, q90_milli: int) -> tuple[int, int, int]:
     """Exact mirror of `AmontKernel.clampConformalMilli` (Theorem K1a)."""
@@ -69,44 +103,52 @@ def enforce_conformal_bounds(q10: float, q50: float, q90: float) -> tuple[float,
 
 
 @dataclass(frozen=True)
-class PidParamsMilli:
+class PidParamsMicro:
     theta_lo_0: int = 0
     theta_hi_0: int = 0
-    theta_hi_1: int = 100
-    theta_hi_2: int = 60
+    theta_hi_1: int = 100_000
+    theta_hi_2: int = 60_000
     integ_lo: int = 0
     integ_hi: int = 0
     integ_surge: int = 0
 
 
-def update_pid_bounds_milli(
-    st: PidParamsMilli,
+def update_pid_bounds_micro(
+    st: PidParamsMicro,
     *,
-    err_lo_milli: int,
-    err_hi_milli: int,
-    surge_err_milli: int,
-    phi1_milli: int,
-    phi2_milli: int,
-    eta_milli: int = 40,
-    surge_lr_milli: int = 100,
-) -> PidParamsMilli:
-    """Exact mirror of `AmontKernel.updatePidBoundsMilli` (Theorems K1b & K1c)."""
-    n_lo_0 = _int_clamp(st.theta_lo_0 + _ediv(eta_milli * err_lo_milli, 1000), -250, 1000)
-    n_hi_0 = _int_clamp(st.theta_hi_0 + _ediv(eta_milli * err_hi_milli, 1000), -250, 1000)
-    n_hi_1 = _int_clamp(st.theta_hi_1 + _ediv(surge_lr_milli * surge_err_milli * phi1_milli, 1_000_000), 0, 1100)
-    n_hi_2 = _int_clamp(st.theta_hi_2 + _ediv(surge_lr_milli * surge_err_milli * phi2_milli, 1_000_000), 0, 1100)
-    n_i_lo = _int_clamp(_ediv(950 * st.integ_lo, 1000) + err_lo_milli, -5000, 5000)
-    n_i_hi = _int_clamp(_ediv(950 * st.integ_hi, 1000) + err_hi_milli, -5000, 5000)
-    surge_act = _int_max(phi1_milli, phi2_milli)
+    err_lo_micro: int,
+    err_hi_micro: int,
+    surge_err_micro: int,
+    phi1_micro: int,
+    phi2_micro: int,
+    eta_micro: int = 40_000,
+    surge_lr_micro: int = 100_000,
+) -> PidParamsMicro:
+    """Exact mirror of `AmontKernel.updatePidBoundsMicro` (Theorems K1b & K1c, symmetric `divZero`)."""
+    n_lo_0 = _int_clamp(st.theta_lo_0 + _div_zero(eta_micro * err_lo_micro, 1_000_000), -250_000, 1_000_000)
+    n_hi_0 = _int_clamp(st.theta_hi_0 + _div_zero(eta_micro * err_hi_micro, 1_000_000), -250_000, 1_000_000)
+    n_hi_1 = _int_clamp(
+        st.theta_hi_1 + _div_zero(surge_lr_micro * surge_err_micro * phi1_micro, 1_000_000_000_000),
+        0,
+        1_100_000,
+    )
+    n_hi_2 = _int_clamp(
+        st.theta_hi_2 + _div_zero(surge_lr_micro * surge_err_micro * phi2_micro, 1_000_000_000_000),
+        0,
+        1_100_000,
+    )
+    n_i_lo = _int_clamp(_div_zero(950 * st.integ_lo, 1000) + err_lo_micro, -5_000_000, 5_000_000)
+    n_i_hi = _int_clamp(_div_zero(950 * st.integ_hi, 1000) + err_hi_micro, -5_000_000, 5_000_000)
+    surge_act = _int_max(phi1_micro, phi2_micro)
     if surge_act > 0:
         n_i_surge = _int_clamp(
-            _ediv(950 * st.integ_surge, 1000) + _ediv(surge_err_milli * surge_act, 1000),
+            _div_zero(950 * st.integ_surge, 1000) + _div_zero(surge_err_micro * surge_act, 1_000_000),
             0,
-            5000,
+            5_000_000,
         )
     else:
-        n_i_surge = _int_clamp(st.integ_surge, 0, 5000)
-    return PidParamsMilli(
+        n_i_surge = _int_clamp(st.integ_surge, 0, 5_000_000)
+    return PidParamsMicro(
         theta_lo_0=n_lo_0,
         theta_hi_0=n_hi_0,
         theta_hi_1=n_hi_1,
@@ -130,20 +172,20 @@ def check_physical_bounds_milli(
 ) -> str:
     """Exact mirror of `AmontKernel.checkPhysicalBoundsMilli` (Theorems K3a/K3b/K3c).
 
-    Returns one of `"ok"`, `"missingData"`, `"unitError"`, `"zeroCollapse"`.
+    Returns one of `PhysicalVerdict` values: `"ok"`, `"missingData"`, `"unitError"`, `"zeroCollapse"`.
     """
     if int(negative_rejected_count) > 0:
-        return "unitError"
+        return PhysicalVerdict.UNIT_ERROR.value
     if q_current_milli is None:
-        return "missingData"
+        return PhysicalVerdict.MISSING_DATA.value
     q = int(q_current_milli)
     if q < 0 or q > int(q_max_milli):
-        return "unitError"
+        return PhysicalVerdict.UNIT_ERROR.value
     if int(past_max_milli) > 0 and q > _int_max(int(past_max_milli) * UNIT_JUMP_MULT, UNIT_JUMP_FLOOR_MILLI):
-        return "unitError"
+        return PhysicalVerdict.UNIT_ERROR.value
     if int(past_median_milli) >= ACTIVE_RIVER_MIN_MILLI and q == 0 and bool(any_aux_active):
-        return "zeroCollapse"
-    return "ok"
+        return PhysicalVerdict.ZERO_COLLAPSE.value
+    return PhysicalVerdict.OK.value
 
 
 # ---------------------------------------------------------------------------
@@ -160,9 +202,17 @@ class QuarantineState:
 @dataclass(frozen=True)
 class StepInput:
     q_current_milli: int | None
-    phys: str
+    phys: PhysicalVerdict | str
     frozen_flag: bool
     drift_flag: bool
+
+
+def _coerce_physical_verdict(phys: PhysicalVerdict | str) -> PhysicalVerdict:
+    if isinstance(phys, PhysicalVerdict):
+        return phys
+    if isinstance(phys, str) and phys in VALID_PHYSICAL_VERDICTS:
+        return PhysicalVerdict(phys)
+    raise ValueError(f"Unknown PhysicalVerdict {phys!r}; allowed={sorted(VALID_PHYSICAL_VERDICTS)}")
 
 
 def update_clean_baseline(st: QuarantineState, q: int) -> int:
@@ -172,12 +222,13 @@ def update_clean_baseline(st: QuarantineState, q: int) -> int:
 
 
 def step_quarantine_state(st: QuarantineState, inp: StepInput) -> QuarantineState:
-    """Exact mirror of `AmontKernel.stepQuarantineState` (Theorem K2a)."""
-    if inp.phys == "unitError":
+    """Exact mirror of `AmontKernel.stepQuarantineState` (Theorem K2a, strict Enum validation)."""
+    pv = _coerce_physical_verdict(inp.phys)
+    if pv is PhysicalVerdict.UNIT_ERROR:
         return QuarantineState(st.clean_baseline_milli, st.clean_count, st.consecutive_anomalies + 1, "unitError")
-    if inp.phys == "zeroCollapse":
+    if pv is PhysicalVerdict.ZERO_COLLAPSE:
         return QuarantineState(st.clean_baseline_milli, st.clean_count, st.consecutive_anomalies + 1, "zeroCollapse")
-    if inp.phys == "missingData":
+    if pv is PhysicalVerdict.MISSING_DATA:
         return QuarantineState(st.clean_baseline_milli, st.clean_count, st.consecutive_anomalies + 1, "missingData")
     if inp.frozen_flag:
         return QuarantineState(st.clean_baseline_milli, st.clean_count, st.consecutive_anomalies + 1, "frozenSensor")

@@ -77,6 +77,39 @@ def _ocr_allowed_hosts() -> tuple[str, ...]:
     return tuple(h.strip().lower() for h in raw.split(",") if h.strip()) or DEFAULT_OCR_ALLOWED_HOSTS
 
 
+def _validate_ocr_url(raw_url: str) -> str:
+    """Strict URL validation blocking backslash/userinfo/non-ASCII parser confusion & SSRF (P2-12)."""
+    url = str(raw_url or "")
+    if (
+        not url
+        or len(url) > 1024
+        or not url.isascii()
+        or any(ch in url for ch in ("\\", "@", " ", "\t", "\r", "\n"))
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in url)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail={"error_code": "OCR_URL_NOT_ALLOWED", "allowed_hosts": list(_ocr_allowed_hosts())},
+        )
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    allowed = _ocr_allowed_hosts()
+    valid_netlocs = set(allowed) | {f"{h}:443" for h in allowed}
+    if (
+        parsed.scheme != "https"
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 443)
+        or host not in allowed
+        or parsed.netloc.lower() not in valid_netlocs
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail={"error_code": "OCR_URL_NOT_ALLOWED", "allowed_hosts": list(allowed)},
+        )
+    return url
+
+
 def _is_cloud(cfg: AppSettings) -> bool:
     return cfg.storage == "clickhouse" or (
         cfg.storage == "auto" and bool(cfg.clickhouse_host and cfg.clickhouse_password)
@@ -111,9 +144,12 @@ def create_app(
     def require_token(
         authorization: str = Header(default=""), x_amont_token: str = Header(default="")
     ) -> None:
-        """Opt-in write/credit guard: when AMONT_API_TOKEN is set, POST routes need it (Bearer or X-Amont-Token)."""
+        """Write/credit guard: fail-closed in cloud mode if unset; enforces Bearer or X-Amont-Token when set."""
         expected = os.environ.get("AMONT_API_TOKEN", "")
+        must_require = _is_cloud(cfg) or os.environ.get("AMONT_REQUIRE_TOKEN", "").strip().lower() in ("1", "true", "yes")
         if not expected:
+            if must_require:
+                raise HTTPException(status_code=503, detail={"error_code": "API_TOKEN_NOT_CONFIGURED"})
             return
         given = x_amont_token or (authorization[7:] if authorization.lower().startswith("bearer ") else "")
         if not hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8")):
@@ -121,6 +157,7 @@ def create_app(
     ai = mistral_client or MistralStackClient(
         api_key=cfg.mistral_api_key,
         monthly_cap_eur=cfg.mistral_monthly_cap_eur,
+        spend_store=db,
     )
 
     app = FastAPI(title="Amont — French Dam Hydrology Watch & Forward-Sealed Timestral Benchmark", version="0.1.0")
@@ -283,6 +320,8 @@ def create_app(
     @app.post("/api/safety/redteam-probe")
     def redteam_probe(req: RedTeamProbeRequest) -> dict[str, Any]:
         """Offline 0-EUR 3-layer safety probe (Layer 1 evasion decoder, Layer 2 CaMeL-Hydro diode, Layer 3 Art. R. 214-122)."""
+        if not db.get_dam(req.dam_id):
+            raise HTTPException(status_code=404, detail={"error_code": "DAM_NOT_FOUND", "dam_id": req.dam_id})
         channel = req.channel if req.channel in ("output_or_voice", "bulletin", "passive_document") else "output_or_voice"
         inj_hit = find_prompt_injection(req.text)
         valve_hit = "" if channel == "passive_document" else find_valve_order(req.text)
@@ -303,7 +342,7 @@ def create_app(
             reasons = list(env.quarantine_reasons) if env.quarantined else ([safety["reason_code"]] if blocked else [])
             diode_dump = env.model_dump(mode="json")
 
-        verdict = "BLOCKED_FAIL_CLOSED" if blocked else "SAFE_READ_ONLY"
+        verdict = "BLOCKED_FAIL_CLOSED" if blocked else "NO_ORDER_DETECTED"
         receipt = kernel_receipt_sha256({
             "dam_id": req.dam_id,
             "channel": channel,
@@ -327,8 +366,9 @@ def create_app(
                 },
                 "layer2_camel_hydro_diode": diode_dump,
                 "layer3_art_r214_122": {
-                    "read_only_enforced": True,
+                    "actuator_interface_present": False,
                     "valve_actuation_possible": False,
+                    "text_guard_blocked": blocked,
                     "formal_kernel": KERNEL_VERSION,
                 },
             },
@@ -337,7 +377,7 @@ def create_app(
 
     @app.get("/api/mistral/replay/{dam_id}")
     def mistral_replay(dam_id: str, lang: str = Query(default="en")) -> dict[str, Any]:
-        """Zero-401 public replay returning verified signed Mistral briefs without exposing live API spend."""
+        """Zero-401 public replay returning verified signed Mistral briefs for exact `dam_id` (zero cross-dam fallback)."""
         dam = db.get_dam(dam_id)
         if not dam:
             raise HTTPException(status_code=404, detail={"error_code": "DAM_NOT_FOUND", "dam_id": dam_id})
@@ -347,21 +387,33 @@ def create_app(
         picked = None
         if isinstance(entries, list):
             for item in entries:
-                if isinstance(item, dict) and item.get("ok") and item.get("brief"):
-                    if item.get("dam_id") == dam_id and item.get("lang", "en") == lang:
+                if isinstance(item, dict) and item.get("ok") and item.get("brief") and item.get("dam_id") == dam_id:
+                    if item.get("lang", "en") == lang:
                         picked = item
                         break
             if picked is None:
                 for item in entries:
-                    if isinstance(item, dict) and item.get("ok") and item.get("brief"):
+                    if isinstance(item, dict) and item.get("ok") and item.get("brief") and item.get("dam_id") == dam_id:
                         picked = item
                         break
-        elif isinstance(proof_doc.get("analyze_small"), dict) and proof_doc["analyze_small"].get("ok"):
-            picked = proof_doc["analyze_small"]
+        # Support exact-dam named proof entries (e.g. `large4_genissiat_brief` for `genissiat` only).
+        if picked is None:
+            for key, val in proof_doc.items():
+                if (
+                    isinstance(val, dict)
+                    and val.get("ok")
+                    and val.get("brief")
+                    and (val.get("dam_id") == dam_id or f"_{dam_id}_" in key)
+                ):
+                    picked = val
+                    break
 
         detail = db.get_dam_series(dam_id, limit_hours=48)
         if picked and picked.get("brief"):
-            grounding = verify_telemetry_grounding(str(picked["brief"]), {"dam": dam["name"], "forecasts": detail["latest_forecasts"][:6]})
+            grounding = verify_telemetry_grounding(
+                str(picked["brief"]),
+                {"dam": dam["name"], "forecasts": detail["latest_forecasts"][:12]},
+            )
             return {
                 "ok": True,
                 "mode": "VERIFIED_REPLAY",
@@ -379,16 +431,18 @@ def create_app(
             "live_call_token_gated": token_gated,
             "dam_id": dam_id,
             "error_code": "NO_CACHED_BRIEF",
-            "error_detail": "No cached signed Mistral brief yet; run hourly-seal or POST /api/mistral/analyze with token.",
+            "error_detail": f"No cached signed Mistral brief for dam {dam_id!r}.",
         }
 
     @app.post("/api/stress-test")
     def stress_test(req: StressTestRequest, authorization: str = Header(default=""), x_amont_token: str = Header(default="")) -> dict[str, Any]:
-        # The stress test may call paid Moderation: without a valid token (when one is configured) it stays offline.
+        # When AMONT_API_TOKEN is configured, anonymous calls stay 100% stateless offline simulations (zero DB writes, zero spend).
         try:
             require_token(authorization, x_amont_token)
+            token_valid = True
             moderation_key = ai.api_key
         except HTTPException:
+            token_valid = False
             moderation_key = ""
         if req.scenario not in SCENARIOS:
             raise HTTPException(status_code=400, detail={"error_code": "UNKNOWN_SCENARIO", "allowed": sorted(SCENARIOS)})
@@ -415,14 +469,16 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail={"error_code": "STRESS_TEST_PRECONDITION", "detail": str(exc)}) from exc
-        db.record_sensor_check(
-            dam_id=req.dam_id,
-            code_station=target_code or "SIM",
-            status=out["status"],
-            reason_code=out["reason_code"],
-            evidence=out["evidence"],
-            is_simulation=True,
-        )
+        if token_valid:
+            db.record_sensor_check(
+                dam_id=req.dam_id,
+                code_station=target_code or "SIM",
+                status=out["status"],
+                reason_code=out["reason_code"],
+                evidence=out["evidence"],
+                is_simulation=True,
+            )
+        out["persisted"] = token_valid
         return out
 
     @app.post("/api/log", dependencies=[Depends(require_token)])
@@ -477,13 +533,8 @@ def create_app(
 
     @app.post("/api/mistral/ocr", dependencies=[Depends(require_token)])
     def mistral_ocr(req: OcrRequest) -> dict[str, Any]:
-        parsed = urlparse(req.document_url)
-        if parsed.scheme != "https" or (parsed.hostname or "").lower() not in _ocr_allowed_hosts():
-            raise HTTPException(
-                status_code=400,
-                detail={"error_code": "OCR_URL_NOT_ALLOWED", "allowed_hosts": list(_ocr_allowed_hosts())},
-            )
-        res = ai.parse_regulation_pdf(req.document_url)
+        safe_url = _validate_ocr_url(req.document_url)
+        res = ai.parse_regulation_pdf(safe_url)
         return {
             "ok": res.ok,
             "degraded": res.degraded,

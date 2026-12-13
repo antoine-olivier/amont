@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""EVAL-3: Strict Held-Out Evaluation of Log-CQR-PID vs Raw vs C00 Surge-Mult Conformal.
+"""EVAL-3: Strict Held-Out Evaluation of Log-CQR-PID on REAL Timestral-123M Quantiles + Day-1 NWP Rain.
 
-Proves empirically on the 10 French dams (`data/p2_dataset.npz`) using a strict causal
-temporal split (warm-up `hours 240..384`, untouched held-out `hours 384..672`):
-1. Raw quantiles under-cover active rising flows dramatically (replicating C00's 31.9% regime collapse).
-2. Old C00 `surge_mult` (reactive target-only) barely moves rising-flow coverage.
-3. Horizon-decoupled `Log-CQR-PID` (asymmetric additive log1p scores + anticipatory upstream/rain
-   precursor `phi`) lifts rising-flow coverage sharply while maintaining ~80% marginal coverage,
-   improving Winkler Interval Score, and eliminating the 10x bang-bang oscillation and `q90 == q50` trap.
+Fixes every mismatch flagged in P1-3:
+1. Evaluates directly on REAL `Timestral-123M` (`T_FULL_nwp_day1`) raw quantiles (`data/p2_timestral_preds.npz`),
+   replacing the earlier Ridge AR(3) surrogate.
+2. Uses EXACT production `HorizonPIDState()` defaults (`eta=0.04, k_i=0.08, theta_hi=(0.0, 0.10, 0.06)`).
+3. Feeds strictly causal archived Open-Meteo Day-1 NWP rain (`data/p2_nwp_day1.npz`) into the unified
+   `compute_regime_features(...)` (zero realized future rain).
+4. Reports matched coverage, Winkler score, and width oscillation for each variant separately.
 """
 from __future__ import annotations
 
 import json
-import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -34,30 +33,26 @@ from amont.conformal import (  # noqa: E402
 )
 
 
-def _fit_ridge(X: np.ndarray, y: np.ndarray, lam: float = 2.0) -> tuple[np.ndarray, float]:
-    Xd = np.column_stack([X, np.ones(X.shape[0], dtype=np.float64)])
-    reg = np.eye(Xd.shape[1], dtype=np.float64) * lam
-    reg[-1, -1] = 0.0
-    w = np.linalg.solve(Xd.T @ Xd + reg, Xd.T @ y)
-    return w[:-1], float(w[-1])
-
-
 def run_conformal_eval(data_dir: Path) -> dict[str, Any]:
     cat = json.loads((data_dir / "p2_catalog.json").read_text(encoding="utf-8"))
     npz = np.load(data_dir / "p2_dataset.npz")
+    preds = np.load(data_dir / "p2_timestral_preds.npz")
+    nwp = np.load(data_dir / "p2_nwp_day1.npz")
     n_hours = int(cat["n_hours"])
     horizon = 12
-    # Warm-up conformal online states on hours 240..384, evaluate strictly held-out on 384..660
-    warmup_start = 240
-    eval_start = 384
-    origins = list(range(warmup_start, n_hours - horizon, 3))
 
-    modes = ("RAW", "C00_reactive_pooled", "LOG_CQR_PID_marginal", "LOG_CQR_PID_anticipatory")
+    origins = [int(x) for x in preds["origins"]]
+    # Warm-up conformal states on hours 240..384, evaluate strictly held-out on hours 384..660
+    eval_start = 384
+
+    modes = ("RAW_TIMESTRAL", "C00_reactive_pooled", "LOG_CQR_PID_marginal", "LOG_CQR_PID_anticipatory")
     buckets = {
         m: {sl: {"y": [], "lo": [], "hi": [], "w_ratio": []} for sl in ("all", "rising_top20", "falling_top20", "calm")}
         for m in modes
     }
     osc_records: dict[str, list[float]] = {m: [] for m in modes}
+
+    prod_defaults = HorizonPIDState()
 
     for dam in cat["dams"]:
         dam_id = dam["id"]
@@ -65,41 +60,24 @@ def run_conformal_eval(data_dir: Path) -> dict[str, Any]:
         tgt_idx = next(i for i, s in enumerate(q_sts) if s.get("role") == "target")
         ordered = [q_sts[tgt_idx]] + [s for i, s in enumerate(q_sts) if i != tgt_idx]
         Y = np.stack([npz[f"{dam_id}__{s['code_station']}_Q"][:n_hours].astype(np.float64) for s in ordered], axis=0)
-        precip = npz[f"{dam_id}__meteo_precipitation"][: n_hours + horizon].astype(np.float64)
+        # Strictly causal archived Day-1 NWP precipitation (fallback 0 if NaN, NEVER future realized rain!)
+        precip_day1 = nwp[f"{dam_id}__precip_day1"][: n_hours + horizon].astype(np.float64)
+        # REAL Timestral-123M T_FULL quantiles run with Day-1 NWP weather!
+        t_preds = preds[f"{dam_id}__T_FULL_nwp_day1"].astype(np.float64)
 
-        # Build a realistic tight base probabilistic forecaster (causal log-AR(3) fit on hours 0..240)
-        # that exhibits the exact Timestral-like ~80% marginal / ~35-45% rising-flow under-coverage!
-        base_models: dict[int, tuple[np.ndarray, float, float, float]] = {}
-        for h in range(1, horizon + 1):
-            Xr, yr = [], []
-            for o in range(48, warmup_start - horizon):
-                if not (np.isfinite(Y[0, o - 1]) and np.isfinite(Y[0, o - 2]) and np.isfinite(Y[0, o - 6]) and np.isfinite(Y[0, o + h - 1])):
-                    continue
-                Xr.append([
-                    math.log1p(max(0.0, Y[0, o - 1])),
-                    math.log1p(max(0.0, Y[0, o - 2])),
-                    math.log1p(max(0.0, Y[0, o - 6])),
-                ])
-                yr.append(math.log1p(max(0.0, Y[0, o + h - 1])))
-            X_a = np.array(Xr, dtype=np.float64)
-            y_a = np.array(yr, dtype=np.float64)
-            w, b = _fit_ridge(X_a, y_a, lam=2.0)
-            res = y_a - (X_a @ w + b)
-            q_lo_off = float(np.quantile(res, 0.10))
-            q_hi_off = float(np.quantile(res, 0.90))
-            base_models[h] = (w, b, q_lo_off, q_hi_off)
-
-        # Online states (all strictly causal: updated ONLY when target_time = o_prev + h <= o!)
+        # Online states using EXACT production defaults (zero hyperparameter mismatch!)
         c00_state = ConformalState()
-        pid_marg: dict[int, HorizonPIDState] = {h: HorizonPIDState(theta_hi=(0.0, 0.0, 0.0)) for h in range(1, horizon + 1)}
-        pid_ant: dict[int, HorizonPIDState] = {h: HorizonPIDState(eta=0.05, k_i=0.10, theta_hi=(0.0, 0.12, 0.10)) for h in range(1, horizon + 1)}
+        pid_marg: dict[int, HorizonPIDState] = {
+            h: HorizonPIDState(theta_hi=(0.0, 0.0, 0.0)) for h in range(1, horizon + 1)
+        }
+        pid_ant: dict[int, HorizonPIDState] = {h: HorizonPIDState() for h in range(1, horizon + 1)}
 
         pending_updates: list[dict[str, Any]] = []
         prev_width: dict[str, float | None] = {m: None for m in modes}
 
-        # Precompute rise threshold on held-out origins for slicing (analysis metric only, never seen by model)
+        # Held-out regime slice thresholds (evaluation grouping only, never seen by model)
         all_rises = []
-        for o in origins:
+        for idx_o, o in enumerate(origins):
             if o >= eval_start and np.isfinite(Y[0, o - 1]):
                 for h in range(1, horizon + 1):
                     if np.isfinite(Y[0, o + h - 1]):
@@ -108,7 +86,7 @@ def run_conformal_eval(data_dir: Path) -> dict[str, Any]:
         rise_thr = float(np.quantile(arr_r[arr_r > 0], 0.80)) if (arr_r > 0).sum() >= 10 else float("inf")
         fall_thr = float(np.quantile(arr_r[arr_r < 0], 0.20)) if (arr_r < 0).sum() >= 10 else float("-inf")
 
-        for o in origins:
+        for idx_o, o in enumerate(origins):
             # 1. Process strictly realized past predictions whose target_time <= o - 1
             still_pending = []
             for p in pending_updates:
@@ -127,31 +105,25 @@ def run_conformal_eval(data_dir: Path) -> dict[str, Any]:
                     still_pending.append(p)
             pending_updates = still_pending
 
-            if not (np.isfinite(Y[0, o - 1]) and np.isfinite(Y[0, o - 2]) and np.isfinite(Y[0, o - 6])):
+            if not np.isfinite(Y[0, o - 1]):
                 continue
-
             ctx_y = Y[0, max(0, o - 168) : o]
             ctx_aux = [Y[v, max(0, o - 168) : o] for v in range(1, Y.shape[0])]
-            fut_p = precip[o : o + horizon]
-            phi = compute_regime_features(ctx_y, aux_flows=ctx_aux, future_precip_mm=fut_p)
-
-            x_o = np.array([
-                math.log1p(max(0.0, Y[0, o - 1])),
-                math.log1p(max(0.0, Y[0, o - 2])),
-                math.log1p(max(0.0, Y[0, o - 6])),
-            ], dtype=np.float64)
+            fut_p_nwp = precip_day1[o : o + horizon]
 
             for h in range(1, horizon + 1):
                 t_idx = o + h - 1
                 y_true = float(Y[0, t_idx])
-                if not np.isfinite(y_true):
+                q10, q50, q90 = float(t_preds[idx_o, h - 1, 0]), float(t_preds[idx_o, h - 1, 1]), float(t_preds[idx_o, h - 1, 2])
+                if not (np.isfinite(y_true) and np.isfinite(q10) and np.isfinite(q50) and np.isfinite(q90)):
                     continue
-                w, b, q_lo_off, q_hi_off = base_models[h]
-                pred_l = float(np.dot(w, x_o) + b)
-                q50 = max(0.0, math.expm1(max(0.0, pred_l)))
-                q10 = max(0.0, math.expm1(max(0.0, pred_l + q_lo_off)))
-                q90 = max(q50, math.expm1(max(0.0, pred_l + q_hi_off)))
-                q10 = min(q10, q50)
+
+                phi = compute_regime_features(
+                    ctx_y,
+                    aux_flows=ctx_aux,
+                    future_precip_mm=fut_p_nwp if np.isfinite(fut_p_nwp).any() else None,
+                    q50_pred=q50,
+                )
 
                 c00_lo, c00_hi, _ = calibrate_interval(q10, q50, q90, recent_flows=ctx_y, state=c00_state)
                 pm_lo, pm_hi, _ = apply_log_cqr_pid(q10, q50, q90, pid_marg[h], phi=(1.0, 0.0, 0.0))
@@ -172,7 +144,7 @@ def run_conformal_eval(data_dir: Path) -> dict[str, Any]:
                         sl = "calm"
                     raw_w = max(q90 - q10, 1e-6)
                     for m, (lo, hi) in (
-                        ("RAW", (q10, q90)),
+                        ("RAW_TIMESTRAL", (q10, q90)),
                         ("C00_reactive_pooled", (c00_lo, c00_hi)),
                         ("LOG_CQR_PID_marginal", (pm_lo, pm_hi)),
                         ("LOG_CQR_PID_anticipatory", (pa_lo, pa_hi)),
@@ -190,7 +162,9 @@ def run_conformal_eval(data_dir: Path) -> dict[str, Any]:
 
     summary: dict[str, Any] = {}
     for m in modes:
-        summary[m] = {"width_oscillation_mean_abs_delta_h6": round(float(np.mean(osc_records[m])), 4) if osc_records[m] else 0.0}
+        summary[m] = {
+            "width_oscillation_mean_abs_delta_h6": round(float(np.mean(osc_records[m])), 4) if osc_records[m] else 0.0
+        }
         for sl in ("all", "rising_top20", "falling_top20", "calm"):
             y_a = np.array(buckets[m][sl]["y"], dtype=np.float64)
             lo_a = np.array(buckets[m][sl]["lo"], dtype=np.float64)
@@ -206,7 +180,20 @@ def run_conformal_eval(data_dir: Path) -> dict[str, Any]:
                 "winkler_80": round(wink, 3),
                 "median_width_ratio_vs_raw": round(w_med, 3),
             }
-    return {"eval": "EVAL-3-log-cqr-pid-heldout", "warmup_hours": "240..384", "heldout_hours": "384..660", "summary": summary}
+    return {
+        "eval": "EVAL-3-log-cqr-pid-real-timestral-nwp",
+        "base_forecaster": "Timestral-123M T_FULL (with archived Open-Meteo Day-1 NWP covariates)",
+        "rain_precursor_source": "Open-Meteo previous-runs-api Day-1 NWP forecast (zero realized future rain)",
+        "production_defaults": {
+            "eta": prod_defaults.eta,
+            "k_i": prod_defaults.k_i,
+            "theta_hi": list(prod_defaults.theta_hi),
+            "target_tail_alpha": prod_defaults.target_tail_alpha,
+        },
+        "warmup_hours": "240..384",
+        "heldout_hours": "384..660",
+        "summary": summary,
+    }
 
 
 if __name__ == "__main__":

@@ -29,14 +29,14 @@ sys.path.insert(0, str(APP_ROOT / "src"))
 
 from amont.kernel_bridge import (  # noqa: E402
     KERNEL_VERSION,
-    PidParamsMilli,
+    PidParamsMicro,
     QuarantineState,
     StepInput,
     check_physical_bounds_milli,
     clamp_conformal_milli,
     step_quarantine_state,
     to_milli,
-    update_pid_bounds_milli,
+    update_pid_bounds_micro,
 )
 
 
@@ -74,7 +74,7 @@ def _build_cases(data_dir: Path, seed: int = 20261213) -> tuple[list[str], list[
 
     lines: list[str] = []
     expected: list[str] = []
-    counts = {"K1A": 0, "K1B": 0, "K3": 0, "K2": 0}
+    counts = {"K1A": 0, "K1B": 0, "K3": 0, "K2": 0, "K2_INVALID_PHYS": 0}
 
     # 300 K1A conformal cases (real dam flows + negative/inverted/zero-width adversarial stress)
     for i in range(300):
@@ -87,27 +87,27 @@ def _build_cases(data_dir: Path, seed: int = 20261213) -> tuple[list[str], list[
         expected.append(f"K1A\t{lo}\t{mid}\t{hi}")
         counts["K1A"] += 1
 
-    # 300 K1B PID parameter update cases (incl. negative errors, negative ints for tdiv check, calm vs surge)
+    # 300 K1B micro-unit PID parameter update cases (incl. negative errors, small phi1 symmetry, calm vs surge)
     for _ in range(300):
-        st = PidParamsMilli(
-            theta_lo_0=rng.randint(-300, 1100),
-            theta_hi_0=rng.randint(-300, 1100),
-            theta_hi_1=rng.randint(-50, 1200),
-            theta_hi_2=rng.randint(-50, 1200),
-            integ_lo=rng.randint(-5500, 5500),
-            integ_hi=rng.randint(-5500, 5500),
-            integ_surge=rng.randint(-200, 5500),
+        st = PidParamsMicro(
+            theta_lo_0=rng.randint(-300_000, 1_100_000),
+            theta_hi_0=rng.randint(-300_000, 1_100_000),
+            theta_hi_1=rng.randint(-50_000, 1_200_000),
+            theta_hi_2=rng.randint(-50_000, 1_200_000),
+            integ_lo=rng.randint(-5_500_000, 5_500_000),
+            integ_hi=rng.randint(-5_500_000, 5_500_000),
+            integ_surge=rng.randint(-200_000, 5_500_000),
         )
-        e_lo = rng.choice([-100, 900, rng.randint(-1000, 1000)])
-        e_hi = rng.choice([-100, 900, rng.randint(-1000, 1000)])
-        s_err = rng.randint(-500, 2100)
-        p1 = 0 if rng.random() < 0.4 else rng.randint(0, 1000)
-        p2 = 0 if rng.random() < 0.4 else rng.randint(0, 1000)
-        eta = rng.choice([20, 40, 50, 80])
-        slr = rng.choice([50, 100, 150])
-        nxt = update_pid_bounds_milli(
-            st, err_lo_milli=e_lo, err_hi_milli=e_hi, surge_err_milli=s_err,
-            phi1_milli=p1, phi2_milli=p2, eta_milli=eta, surge_lr_milli=slr,
+        e_lo = rng.choice([-100_000, 900_000, rng.randint(-1_000_000, 1_000_000)])
+        e_hi = rng.choice([-100_000, 900_000, rng.randint(-1_000_000, 1_000_000)])
+        s_err = rng.choice([-100_000, 900_000, rng.randint(-500_000, 2_100_000)])
+        p1 = rng.choice([0, 83_000, 107_000, 125_000, rng.randint(0, 1_000_000)])
+        p2 = 0 if rng.random() < 0.4 else rng.randint(0, 1_000_000)
+        eta = rng.choice([20_000, 40_000, 50_000, 80_000])
+        slr = rng.choice([50_000, 100_000, 150_000])
+        nxt = update_pid_bounds_micro(
+            st, err_lo_micro=e_lo, err_hi_micro=e_hi, surge_err_micro=s_err,
+            phi1_micro=p1, phi2_micro=p2, eta_micro=eta, surge_lr_micro=slr,
         )
         lines.append(
             f"K1B\t{st.theta_lo_0}\t{st.theta_hi_0}\t{st.theta_hi_1}\t{st.theta_hi_2}\t"
@@ -162,6 +162,23 @@ def _build_cases(data_dir: Path, seed: int = 20261213) -> tuple[list[str], list[
         lines.append(f"K2\t{base}\t{cnt}\t{anom}\t{q_str}\t{phys}\t{'1' if frz else '0'}\t{'1' if drf else '0'}")
         expected.append(f"K2\t{nxt.clean_baseline_milli}\t{nxt.clean_count}\t{nxt.consecutive_anomalies}\t{nxt.last_status}")
         counts["K2"] += 1
+
+    # 20 out-of-domain invalid PhysicalVerdict cases (P2-7: BOTH Lean & Python must reject loudly!)
+    bad_phys_vals = (
+        "unit_error", "OK", "HEALTHY", "", "zero_collapse", "missing_data", "unknown",
+        "SUSPECT_SENSOR", "NaN", "null", "UnitError", "ok ", "0", "1", "false",
+        "bad", "FROZEN", "drift", "error", "overflow",
+    )
+    for bad_p in bad_phys_vals:
+        st = QuarantineState(100_000, 12, 0, "healthy")
+        try:
+            step_quarantine_state(st, StepInput(120_000, bad_p, False, False))
+            raise AssertionError(f"Python kernel_bridge failed to reject unknown phys verdict: {bad_p!r}")
+        except ValueError:
+            pass
+        lines.append(f"K2\t100000\t12\t0\t120000\t{bad_p}\t0\t0")
+        expected.append("K2\tERR_UNKNOWN_PHYS")
+        counts["K2_INVALID_PHYS"] += 1
 
     return lines, expected, counts
 

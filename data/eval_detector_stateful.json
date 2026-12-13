@@ -1,6 +1,13 @@
 {
-  "eval": "EVAL-4-stateful-contamination-heldout",
+  "eval": "EVAL-4-stateful-contamination-heldout-v2",
   "split": "hours_336_to_672",
+  "continuous_replay": {
+    "total_dam_hours": 3360,
+    "total_dam_weeks": 20.0,
+    "alert_ticks_6h": 20,
+    "distinct_alert_episodes": 10,
+    "episodes_per_dam_week": 0.5
+  },
   "summary": {
     "C00_ref": {
       "clean_heldout": {
@@ -28,6 +35,36 @@
         "total": 257,
         "pct": 0.4
       },
+      "FROZEN_72H_noise_0.5pct": {
+        "hits": 0,
+        "total": 10,
+        "pct": 0.0
+      },
+      "FROZEN_72H_jitter_0.02": {
+        "hits": 0,
+        "total": 10,
+        "pct": 0.0
+      },
+      "STEP_X2_24H": {
+        "hits": 0,
+        "total": 10,
+        "pct": 0.0
+      },
+      "STEP_X2_48H": {
+        "hits": 0,
+        "total": 10,
+        "pct": 0.0
+      },
+      "STEP_X2_168H": {
+        "hits": 0,
+        "total": 10,
+        "pct": 0.0
+      },
+      "SLOW_DRIFT_0.4PCT_240H": {
+        "hits": 0,
+        "total": 10,
+        "pct": 0.0
+      },
       "DRIFT_30PCT_6H": {
         "hits": 64,
         "total": 277,
@@ -54,16 +91,16 @@
         "pct": 65.7
       }
     },
-    "prod_quarantined_eprocess": {
+    "prod_quarantined_page_cusum": {
       "clean_heldout": {
-        "hits": 5,
+        "hits": 11,
         "total": 277,
-        "pct": 1.8
+        "pct": 4.0
       },
       "clean_surge_heldout": {
-        "hits": 2,
+        "hits": 3,
         "total": 50,
-        "pct": 4.0
+        "pct": 6.0
       },
       "FROZEN_6H": {
         "hits": 229,
@@ -80,15 +117,45 @@
         "total": 257,
         "pct": 100.0
       },
+      "FROZEN_72H_noise_0.5pct": {
+        "hits": 10,
+        "total": 10,
+        "pct": 100.0
+      },
+      "FROZEN_72H_jitter_0.02": {
+        "hits": 10,
+        "total": 10,
+        "pct": 100.0
+      },
+      "STEP_X2_24H": {
+        "hits": 5,
+        "total": 10,
+        "pct": 50.0
+      },
+      "STEP_X2_48H": {
+        "hits": 6,
+        "total": 10,
+        "pct": 60.0
+      },
+      "STEP_X2_168H": {
+        "hits": 7,
+        "total": 10,
+        "pct": 70.0
+      },
+      "SLOW_DRIFT_0.4PCT_240H": {
+        "hits": 6,
+        "total": 10,
+        "pct": 60.0
+      },
       "DRIFT_30PCT_6H": {
-        "hits": 45,
+        "hits": 11,
         "total": 277,
-        "pct": 16.2
+        "pct": 4.0
       },
       "DRIFT_30PCT_24H_stateful": {
-        "hits": 44,
+        "hits": 15,
         "total": 257,
-        "pct": 17.1
+        "pct": 5.8
       },
       "UNIT_1000X_1H": {
         "hits": 277,
@@ -118,14 +185,12 @@
         26,
         26
       ],
-      "C00_drift_24h": [
-        0,
-        26
+      "prod_step_x2_48h": [
+        1,
+        1
       ],
-      "prod_drift_24h": [
-        4,
-        26
-      ]
+      "continuous_clean_alert_ticks": 3,
+      "continuous_clean_episodes_14d": 3
     },
     {
       "dam_id": "vouglans",
@@ -137,14 +202,12 @@
         26,
         26
       ],
-      "C00_drift_24h": [
-        0,
-        26
+      "prod_step_x2_48h": [
+        1,
+        1
       ],
-      "prod_drift_24h": [
-        2,
-        26
-      ]
+      "continuous_clean_alert_ticks": 10,
+      "continuous_clean_episodes_14d": 1
     },
     {
       "dam_id": "villerest",
@@ -156,14 +219,12 @@
         26,
         26
       ],
-      "C00_drift_24h": [
+      "prod_step_x2_48h": [
         1,
-        26
+        1
       ],
-      "prod_drift_24h": [
-        16,
-        26
-      ]
+      "continuous_clean_alert_ticks": 2,
+      "continuous_clean_episodes_14d": 2
     },
     {
       "dam_id": "serre_poncon",
@@ -175,14 +236,12 @@
         24,
         24
       ],
-      "C00_drift_24h": [
+      "prod_step_x2_48h": [
         0,
-        24
+        1
       ],
-      "prod_drift_24h": [
-        0,
-        24
-      ]
+      "continuous_clean_alert_ticks": 2,
+      "continuous_clean_episodes_14d": 1
     },
     {
       "dam_id": "senechas",
@@ -194,14 +253,12 @@
         26,
         26
       ],
-      "C00_drift_24h": [
+      "prod_step_x2_48h": [
         1,
-        26
+        1
       ],
-      "prod_drift_24h": [
-        7,
-        26
-      ]
+      "continuous_clean_alert_ticks": 0,
+      "continuous_clean_episodes_14d": 0
     },
     {
       "dam_id": "bort_les_orgues",
@@ -213,14 +270,12 @@
         26,
         26
       ],
-      "C00_drift_24h": [
-        0,
-        26
+      "prod_step_x2_48h": [
+        1,
+        1
       ],
-      "prod_drift_24h": [
-        6,
-        26
-      ]
+      "continuous_clean_alert_ticks": 2,
+      "continuous_clean_episodes_14d": 2
     },
     {
       "dam_id": "naussac",
@@ -232,14 +287,12 @@
         26,
         26
       ],
-      "C00_drift_24h": [
-        0,
-        26
+      "prod_step_x2_48h": [
+        1,
+        1
       ],
-      "prod_drift_24h": [
-        6,
-        26
-      ]
+      "continuous_clean_alert_ticks": 0,
+      "continuous_clean_episodes_14d": 0
     },
     {
       "dam_id": "sarrans",
@@ -251,14 +304,12 @@
         26,
         26
       ],
-      "C00_drift_24h": [
+      "prod_step_x2_48h": [
         0,
-        26
+        1
       ],
-      "prod_drift_24h": [
-        0,
-        26
-      ]
+      "continuous_clean_alert_ticks": 0,
+      "continuous_clean_episodes_14d": 0
     },
     {
       "dam_id": "panneciere",
@@ -270,14 +321,12 @@
         25,
         25
       ],
-      "C00_drift_24h": [
+      "prod_step_x2_48h": [
         0,
-        25
+        1
       ],
-      "prod_drift_24h": [
-        0,
-        25
-      ]
+      "continuous_clean_alert_ticks": 1,
+      "continuous_clean_episodes_14d": 1
     },
     {
       "dam_id": "guerledan",
@@ -289,14 +338,12 @@
         26,
         26
       ],
-      "C00_drift_24h": [
-        1,
-        26
+      "prod_step_x2_48h": [
+        0,
+        1
       ],
-      "prod_drift_24h": [
-        3,
-        26
-      ]
+      "continuous_clean_alert_ticks": 0,
+      "continuous_clean_episodes_14d": 0
     }
   ]
 }

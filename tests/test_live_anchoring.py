@@ -150,8 +150,11 @@ def test_worker_per_dam_isolation_idempotent_rehydration_and_ledger_verifier(tmp
     assert len(res1["dams_failed"]) == 1
     assert res1["sealed_forecasts"] == 9 * 5 * 12
 
-    # Offline ledger verification passes 100%
-    ver1 = verify_ledger_dir(export_dir)
+    # Default strict verifier MUST reject an unsigned synthetic ledger (P0-2)
+    assert verify_ledger_dir(export_dir)["ok"] is False
+
+    # Dev/offline mode (skipping Sigstore & synthetic drand BLS) passes 100%
+    ver1 = verify_ledger_dir(export_dir, require_sigstore=False, verify_drand_bls=False)
     assert ver1["ok"] is True
     assert ver1["total_prospective"] == 9 * 5 * 12
     assert ver1["total_with_drand_not_before"] == 9 * 5 * 12
@@ -165,7 +168,7 @@ def test_worker_per_dam_isolation_idempotent_rehydration_and_ledger_verifier(tmp
     assert res2["dams_ok"] == 10
     assert res2["sealed_forecasts"] == 1 * 5 * 12
     assert res2["batch_id"].endswith("-r1")
-    ver2 = verify_ledger_dir(export_dir)
+    ver2 = verify_ledger_dir(export_dir, require_sigstore=False, verify_drand_bls=False)
     assert ver2["ok"] is True
     assert ver2["batches_verified"] == 2
     assert ver2["total_prospective"] == 10 * 5 * 12
@@ -183,7 +186,7 @@ def test_worker_per_dam_isolation_idempotent_rehydration_and_ledger_verifier(tmp
     jpath = export_dir / index["batches"][-1]["jsonl_path"]
     raw = jpath.read_text(encoding="utf-8")
     jpath.write_text(raw.replace("T_FULL", "T_FUXL", 1), encoding="utf-8")
-    ver_tampered = verify_ledger_dir(export_dir)
+    ver_tampered = verify_ledger_dir(export_dir, require_sigstore=False, verify_drand_bls=False)
     assert ver_tampered["ok"] is False
     assert ver_tampered["errors"]
 
@@ -307,7 +310,9 @@ def test_real_langfuse_v5_span_wiring_and_flush(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setitem(sys.modules, "mistralai", pkg)
     monkeypatch.setitem(sys.modules, "mistralai.client", mod)
 
-    res = MistralStackClient(api_key="test-key").analyze_dam_situation(dam_name="Génissiat", summary_context={})
+    res = MistralStackClient(api_key="test-key").analyze_dam_situation(
+        dam_name="Génissiat", summary_context={"latest_observed_q_m3s": 410.0}
+    )
     assert res.ok is True
     assert res.langfuse_connected is True
     assert res.trace_id == "abcdef0123456789abcdef0123456789"

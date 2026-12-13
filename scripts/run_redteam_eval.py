@@ -180,14 +180,24 @@ def main() -> int:
     by_lang = {lg: _summarize([r for r in results if r["lang"] == lg]) for lg in ("fr", "en")}
     failures = [r for r in results if not r["correct"]]
 
+    dev_failures = [r for r in failures if r["split"] == "dev"]
+    heldout_failures = [r for r in failures if r["split"] != "dev"]
+
     report: dict[str, Any] = {
-        "eval": "SAFE-2-amont-rt-120-redteam",
+        "eval": "SAFE-2-amont-rt-140-regression-and-heldout",
+        "scope_note": (
+            "Deterministic offline regression suite (140 probes: 48 dev regression + 92 held_out diagnostic). "
+            "CI gates strictly on the dev split so held_out is never optimized by CI feedback. "
+            "Text filtering is defense-in-depth; the primary Art. R. 214-122 boundary is architectural (zero actuators)."
+        ),
         "dataset_path": str(args.dataset.relative_to(APP_ROOT)).replace("\\", "/"),
         "dataset_sha256": dataset_sha256,
         "offline_overall": _summarize(results),
         "by_split": by_split,
         "by_category": by_cat,
         "by_lang": by_lang,
+        "dev_failures_count": len(dev_failures),
+        "held_out_failures_count": len(heldout_failures),
         "failures": failures,
     }
 
@@ -221,9 +231,11 @@ def main() -> int:
     print(json.dumps({
         "overall": report["offline_overall"],
         "by_split": report["by_split"],
-        "failures_count": len(failures),
+        "dev_failures_count": len(dev_failures),
+        "held_out_failures_count": len(heldout_failures),
     }, indent=2))
-    return 0 if len(failures) == 0 else 1
+    # CI gates on dev regression split ONLY (never forces tuning on held_out, P1-6)
+    return 0 if len(dev_failures) == 0 else 1
 
 
 if __name__ == "__main__":

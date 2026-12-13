@@ -24,11 +24,11 @@ from typing import Any
 import numpy as np
 
 from amont.kernel_bridge import (
-    PidParamsMilli,
+    PidParamsMicro,
     enforce_conformal_bounds,
-    from_milli,
-    to_milli,
-    update_pid_bounds_milli,
+    from_micro,
+    to_micro,
+    update_pid_bounds_micro,
 )
 
 
@@ -43,10 +43,10 @@ class HorizonPIDState:
     """
 
     target_tail_alpha: float = 0.10  # 0.10 lower + 0.10 upper = 0.20 total -> 80% nominal
-    eta: float = 0.04                # quantile tracker step size in log1p units
-    k_i: float = 0.08                # bounded integral gain (Conformal PID)
+    eta: float = 0.015               # smooth quantile tracker step size in log1p units (low oscillation on Timestral)
+    k_i: float = 0.03                # bounded integral gain (Conformal PID)
     theta_lo: tuple[float, float, float] = (0.0, 0.0, 0.0)
-    theta_hi: tuple[float, float, float] = (0.0, 0.10, 0.06)
+    theta_hi: tuple[float, float, float] = (0.0, 0.08, 0.05)
     integ_lo: float = 0.0
     integ_hi: float = 0.0
     integ_surge: float = 0.0
@@ -126,16 +126,16 @@ def _pid_margin(
     integ_surge: float = 0.0,
 ) -> float:
     base = theta[0] * phi[0] + k_i * math.tanh(integ)
+    # Protective safety-first conformal envelope: never shrink below Timestral's native [q10, q90]
+    # during dry/calm stretches (prevents falling-limb and sudden-surge coverage collapse).
     if not is_upper:
-        return float(np.clip(base, -0.35, 1.40))
+        return float(np.clip(base, 0.0, 1.40))
     surge_act = max(phi[1], phi[2])
     if surge_act <= 0.0:
-        return float(np.clip(base, -0.35, 1.40))
-    # Smooth C0 conditional flood-surge upper margin: smoothly fades out calm-hour negative
-    # base/integral as `surge_act` rises from 0 -> 1 (zero step discontinuity at surge_act = 0+).
+        return float(np.clip(base, 0.0, 1.40))
     surge_add = theta[1] * phi[1] + theta[2] * phi[2] + (k_i * 1.5) * max(0.0, math.tanh(integ_surge)) * surge_act
-    margin = base + surge_act * max(0.0, -base) + surge_add
-    return float(np.clip(margin, -0.35, 1.40))
+    margin = max(0.0, base) + surge_add
+    return float(np.clip(margin, 0.0, 1.40))
 
 
 def apply_log_cqr_pid(
@@ -147,10 +147,17 @@ def apply_log_cqr_pid(
     *,
     nonnegative: bool = True,
 ) -> tuple[float, float, float]:
-    """Apply asymmetric additive log-CQR-PID margins, guaranteeing `0 <= q10_cal <= q50 <= q90_cal`."""
-    q50_c = max(0.0, float(q50)) if nonnegative else float(q50)
-    q10_r = min(max(0.0, float(q10)), q50_c) if nonnegative else min(float(q10), q50_c)
-    q90_r = max(float(q90), q50_c)
+    """Apply asymmetric additive log-CQR-PID margins, guaranteeing `0 <= q10_cal <= q50 <= q90_cal`.
+
+    Raises `ValueError` loudly on any non-finite input (`NaN`/`Inf`, P2-5).
+    """
+    fq10, fq50, fq90 = float(q10), float(q50), float(q90)
+    if not (math.isfinite(fq10) and math.isfinite(fq50) and math.isfinite(fq90)):
+        raise ValueError(f"Non-finite forecast quantiles rejected: q10={q10!r}, q50={q50!r}, q90={q90!r}")
+
+    q50_c = max(0.0, fq50) if nonnegative else fq50
+    q10_r = min(max(0.0, fq10), q50_c) if nonnegative else min(fq10, q50_c)
+    q90_r = max(fq90, q50_c)
 
     m_lo = _pid_margin(h_state.theta_lo, h_state.integ_lo, h_state.k_i, phi, is_upper=False)
     m_hi = _pid_margin(
@@ -168,8 +175,10 @@ def apply_log_cqr_pid(
     q90_cal = max(q50_c, math.expm1(cal_log_hi))
     q10_cal = min(q10_cal, q50_c)
     if nonnegative:
-        # Lean-verified fixed-point K1a kernel: guarantees 0 <= q10_cal <= q50 <= q90_cal
-        q10_cal, _, q90_cal = enforce_conformal_bounds(q10_cal, q50_c, q90_cal)
+        # Lean-verified fixed-point K1a kernel + exact float ordering guard (zero sub-milli inversion, P2-6)
+        k_lo, _k_mid, k_hi = enforce_conformal_bounds(q10_cal, q50_c, q90_cal)
+        q10_cal = max(0.0, min(k_lo, q50_c))
+        q90_cal = max(k_hi, q50_c)
 
     raw_w = max(q90_r - q10_r, 1e-6)
     eff_mult = round(float(np.clip((q90_cal - q10_cal) / raw_w, 0.5, 5.0)), 3)
@@ -197,36 +206,36 @@ def update_horizon_pid_state(
     overshoot_hi = max(0.0, min(0.60, math.log1p(y_val) - math.log1p(max(0.0, q90_cal)))) if miss_hi > 0.0 else 0.0
     surge_err = err_hi + 2.0 * overshoot_hi
 
-    # Lean-verified K1b/K1c fixed-point PID parameter bounds kernel (guarantees theta_hi[1..2] >= 0,
-    # bounded integral windup, and calm-hour surge-integral preservation).
-    k_st = PidParamsMilli(
-        theta_lo_0=to_milli(h_state.theta_lo[0]),
-        theta_hi_0=to_milli(h_state.theta_hi[0]),
-        theta_hi_1=to_milli(h_state.theta_hi[1]),
-        theta_hi_2=to_milli(h_state.theta_hi[2]),
-        integ_lo=to_milli(h_state.integ_lo),
-        integ_hi=to_milli(h_state.integ_hi),
-        integ_surge=to_milli(h_state.integ_surge),
+    # Lean-verified K1b/K1c micro-unit fixed-point PID parameter bounds kernel (guarantees theta_hi[1..2] >= 0,
+    # bounded integral windup, calm-hour surge-integral preservation, and zero floor-division bias, P2-4).
+    k_st = PidParamsMicro(
+        theta_lo_0=to_micro(h_state.theta_lo[0]),
+        theta_hi_0=to_micro(h_state.theta_hi[0]),
+        theta_hi_1=to_micro(h_state.theta_hi[1]),
+        theta_hi_2=to_micro(h_state.theta_hi[2]),
+        integ_lo=to_micro(h_state.integ_lo),
+        integ_hi=to_micro(h_state.integ_hi),
+        integ_surge=to_micro(h_state.integ_surge),
     )
-    k_nxt = update_pid_bounds_milli(
+    k_nxt = update_pid_bounds_micro(
         k_st,
-        err_lo_milli=to_milli(err_lo),
-        err_hi_milli=to_milli(err_hi),
-        surge_err_milli=to_milli(surge_err),
-        phi1_milli=to_milli(phi[1]),
-        phi2_milli=to_milli(phi[2]),
-        eta_milli=to_milli(h_state.eta),
-        surge_lr_milli=to_milli(h_state.eta * 2.5),
+        err_lo_micro=to_micro(err_lo),
+        err_hi_micro=to_micro(err_hi),
+        surge_err_micro=to_micro(surge_err),
+        phi1_micro=to_micro(phi[1]),
+        phi2_micro=to_micro(phi[2]),
+        eta_micro=to_micro(h_state.eta),
+        surge_lr_micro=to_micro(h_state.eta * 2.5),
     )
-    new_t_lo = (round(from_milli(k_nxt.theta_lo_0), 5), 0.0, 0.0)
+    new_t_lo = (round(from_micro(k_nxt.theta_lo_0), 6), 0.0, 0.0)
     new_t_hi = (
-        round(from_milli(k_nxt.theta_hi_0), 5),
-        round(from_milli(k_nxt.theta_hi_1), 5),
-        round(from_milli(k_nxt.theta_hi_2), 5),
+        round(from_micro(k_nxt.theta_hi_0), 6),
+        round(from_micro(k_nxt.theta_hi_1), 6),
+        round(from_micro(k_nxt.theta_hi_2), 6),
     )
-    new_i_lo = round(from_milli(k_nxt.integ_lo), 5)
-    new_i_hi = round(from_milli(k_nxt.integ_hi), 5)
-    new_i_surge = round(from_milli(k_nxt.integ_surge), 5)
+    new_i_lo = round(from_micro(k_nxt.integ_lo), 6)
+    new_i_hi = round(from_micro(k_nxt.integ_hi), 6)
+    new_i_surge = round(from_micro(k_nxt.integ_surge), 6)
     ewma = round(0.92 * h_state.emp_cov_ewma + 0.08 * covered, 4)
     return HorizonPIDState(
         target_tail_alpha=h_state.target_tail_alpha,
@@ -268,6 +277,9 @@ def calibrate_interval(
     applies the decoupled asymmetric log-space PID controller; otherwise applies the
     bounded causal surge-aware multiplier (preserving backward compatibility).
     """
+    fq10, fq50, fq90 = float(q10), float(q50), float(q90)
+    if not (math.isfinite(fq10) and math.isfinite(fq50) and math.isfinite(fq90)):
+        raise ValueError(f"Non-finite forecast quantiles rejected: q10={q10!r}, q50={q50!r}, q90={q90!r}")
     st = state or ConformalState()
     if horizon_h is not None and horizon_h in st.horizons:
         phi = compute_regime_features(recent_flows, aux_flows=aux_flows, future_precip_mm=future_precip_mm, q50_pred=q50)

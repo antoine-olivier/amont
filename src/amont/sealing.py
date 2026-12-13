@@ -17,9 +17,23 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import math
+import re
 from typing import Any
 
 from amont.anchoring import drand_round_to_utc
+
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+# Maximum allowed lag between drand beacon time and sealed_at for a fresh not-before anchor (10 min).
+DRAND_MAX_STALE_SECONDS = 600
+DRAND_MAX_FUTURE_SKEW_SECONDS = 60
+
+
+def _require_finite(name: str, val: float) -> float:
+    f = float(val)
+    if not math.isfinite(f):
+        raise ValueError(f"Non-finite forecast value for {name}: {val!r}")
+    return f
 
 
 def canonicalize_forecast(
@@ -41,6 +55,8 @@ def canonicalize_forecast(
     provenance: str | None = None,
     drand_round: int | None = None,
     drand_randomness: str | None = None,
+    sensor_status: str | None = None,
+    lead_from_sealed_h: int | None = None,
 ) -> str:
     payload: dict[str, Any] = {
         "schema": "amont-seal-v2" if provenance else "amont-seal-v1",
@@ -51,11 +67,11 @@ def canonicalize_forecast(
         "issued_at": issued_at,
         "target_time": target_time,
         "horizon_h": int(horizon_h),
-        "q10": round(float(q10), 4),
-        "q50": round(float(q50), 4),
-        "q90": round(float(q90), 4),
-        "q10_conformal": round(float(q10_conformal), 4),
-        "q90_conformal": round(float(q90_conformal), 4),
+        "q10": round(_require_finite("q10", q10), 4),
+        "q50": round(_require_finite("q50", q50), 4),
+        "q90": round(_require_finite("q90", q90), 4),
+        "q10_conformal": round(_require_finite("q10_conformal", q10_conformal), 4),
+        "q90_conformal": round(_require_finite("q90_conformal", q90_conformal), 4),
         "meteo_is_live": bool(meteo_is_live),
     }
     if provenance:
@@ -65,6 +81,10 @@ def canonicalize_forecast(
         payload["drand_round"] = int(drand_round)
     if drand_randomness:
         payload["drand_randomness"] = str(drand_randomness).lower()
+    if sensor_status:
+        payload["sensor_status"] = str(sensor_status)
+    if lead_from_sealed_h is not None:
+        payload["lead_from_sealed_h"] = int(lead_from_sealed_h)
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -128,7 +148,9 @@ def verify_seal(seal_id: str, payload_json: str) -> dict[str, Any]:
             and sealed_dt < target
         )
         q10, q50, q90 = float(parsed["q10"]), float(parsed["q50"]), float(parsed["q90"])
-        quantiles_ok = q10 <= q50 + 1e-4 and q50 <= q90 + 1e-4
+        q10_c, q90_c = float(parsed["q10_conformal"]), float(parsed["q90_conformal"])
+        quantiles_finite = all(math.isfinite(x) for x in (q10, q50, q90, q10_c, q90_c))
+        quantiles_ok = quantiles_finite and q10 <= q50 + 1e-4 and q50 <= q90 + 1e-4 and q10_c <= q50 + 1e-4 and q50 <= q90_c + 1e-4
         drand_round = parsed.get("drand_round")
         drand_randomness = parsed.get("drand_randomness")
         drand_time_utc = None
@@ -136,11 +158,18 @@ def verify_seal(seal_id: str, payload_json: str) -> dict[str, Any]:
         if drand_round is not None:
             drand_dt = drand_round_to_utc(int(drand_round))
             drand_time_utc = drand_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-            # Not-before check: drand round must precede (or closely match within 60s skew) sealed_at, and precede target.
+            rand_ok = isinstance(drand_randomness, str) and bool(_HEX64_RE.match(drand_randomness.lower()))
+            # Tight not-before window: drand round must closely precede sealed_at (rejects ancient round=1
+            # backdating as well as future rounds) AND strictly precede target_time.
             if sealed_dt is not None:
-                drand_ok = drand_dt <= sealed_dt + dt.timedelta(seconds=60) and drand_dt < target
+                lag_s = (sealed_dt - drand_dt).total_seconds()
+                drand_ok = (
+                    rand_ok
+                    and (-DRAND_MAX_FUTURE_SKEW_SECONDS <= lag_s <= DRAND_MAX_STALE_SECONDS)
+                    and drand_dt < target
+                )
             else:
-                drand_ok = drand_dt < target
+                drand_ok = rand_ok and drand_dt < target
         horizon_h = int(parsed["horizon_h"])
         horizon_matches_delta = (target - issued) == dt.timedelta(hours=horizon_h)
     except Exception as exc:  # noqa: BLE001

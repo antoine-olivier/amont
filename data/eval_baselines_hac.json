@@ -1,6 +1,7 @@
 {
-  "eval": "EVAL-1-leak-free-baselines-hac",
-  "runtime_s": 92.61,
+  "eval": "EVAL-1-leak-free-baselines-hac-v2",
+  "window_disclosure": "Single 28-day post-release window (2026-11-07..2026-12-05); local tabular baselines (Ridge, HGBT) are trained causally on 8-26 days per dam (12h purge). Multi-season evaluation is ongoing via the live hourly prospective ledger.",
+  "runtime_s": 116.56,
   "n_dams": 10,
   "purge_hours": 12,
   "aggregate": {
@@ -73,12 +74,60 @@
         "winkler_80": 62.329,
         "pinball": 3.975
       },
+      "TIMESTRAL_T_FULL_ORACLE": {
+        "median_ratio_vs_persist": 0.6369,
+        "pooled_ratio_vs_persist": 0.7778,
+        "origin_ratio_ci95_blockboot": [
+          0.7194,
+          0.8444
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": -2.477,
+          "dm_stat": -4.739,
+          "p_value_two_sided": 2e-06
+        },
+        "cov_q10_q90_pct": 81.8,
+        "winkler_80": 47.19,
+        "pinball": 3.021
+      },
+      "TIMESTRAL_T_FULL_NWP_DAY1": {
+        "median_ratio_vs_persist": 0.6535,
+        "pooled_ratio_vs_persist": 0.7765,
+        "origin_ratio_ci95_blockboot": [
+          0.7176,
+          0.844
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": -2.492,
+          "dm_stat": -4.764,
+          "p_value_two_sided": 2e-06
+        },
+        "cov_q10_q90_pct": 81.8,
+        "winkler_80": 47.259,
+        "pinball": 3.02
+      },
       "Timestral_T_FULL_ref": {
         "median_ratio_vs_persist": 0.6387,
         "pooled_ratio_vs_persist": 0.7786,
         "wins_vs_ridge_arx_log": 10,
         "wins_vs_seasonal_24h": 10,
         "wins_vs_hgbt": 10
+      },
+      "Timestral_T_FULL_NWP_vs_HGBT_paired": {
+        "pooled_mae_ratio": 0.7617,
+        "ci95_blockboot": [
+          0.6767,
+          0.8571
+        ],
+        "dm_hln_hac": {
+          "n": 1396,
+          "mean_diff": -2.7086,
+          "dm_stat": -3.851,
+          "p_value_two_sided": 0.000123
+        },
+        "significant_dam_wins_p05": 7
       }
     },
     "7_12h": {
@@ -150,12 +199,98 @@
         "winkler_80": 118.948,
         "pinball": 7.671
       },
+      "TIMESTRAL_T_FULL_ORACLE": {
+        "median_ratio_vs_persist": 0.6531,
+        "pooled_ratio_vs_persist": 0.7589,
+        "origin_ratio_ci95_blockboot": [
+          0.6812,
+          0.8393
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": -5.3969,
+          "dm_stat": -4.789,
+          "p_value_two_sided": 2e-06
+        },
+        "cov_q10_q90_pct": 81.3,
+        "winkler_80": 94.224,
+        "pinball": 5.978
+      },
+      "TIMESTRAL_T_FULL_NWP_DAY1": {
+        "median_ratio_vs_persist": 0.676,
+        "pooled_ratio_vs_persist": 0.7602,
+        "origin_ratio_ci95_blockboot": [
+          0.6829,
+          0.8413
+        ],
+        "dm_hln_hac_vs_persist": {
+          "n": 1396,
+          "mean_diff": -5.3677,
+          "dm_stat": -4.755,
+          "p_value_two_sided": 2e-06
+        },
+        "cov_q10_q90_pct": 80.9,
+        "winkler_80": 94.424,
+        "pinball": 5.99
+      },
       "Timestral_T_FULL_ref": {
         "median_ratio_vs_persist": 0.6519,
         "pooled_ratio_vs_persist": 0.7594,
         "wins_vs_ridge_arx_log": 10,
         "wins_vs_seasonal_24h": 10,
         "wins_vs_hgbt": 10
+      },
+      "Timestral_T_FULL_NWP_vs_HGBT_paired": {
+        "pooled_mae_ratio": 0.7668,
+        "ci95_blockboot": [
+          0.657,
+          0.8997
+        ],
+        "dm_hln_hac": {
+          "n": 1396,
+          "mean_diff": -5.1769,
+          "dm_stat": -2.912,
+          "p_value_two_sided": 0.003646
+        },
+        "significant_dam_wins_p05": 5
+      }
+    },
+    "rising_top15_flood_regime": {
+      "PERSIST": {
+        "n_cells": 1540,
+        "pooled_ratio_vs_persist": 1.0,
+        "cov_q10_q90_pct": 29.0,
+        "winkler_80": 423.247
+      },
+      "SEASONAL_24H": {
+        "n_cells": 1540,
+        "pooled_ratio_vs_persist": 1.0973,
+        "cov_q10_q90_pct": 30.7,
+        "winkler_80": 558.426
+      },
+      "RIDGE_ARX_LOG": {
+        "n_cells": 1540,
+        "pooled_ratio_vs_persist": 0.809,
+        "cov_q10_q90_pct": 37.9,
+        "winkler_80": 280.393
+      },
+      "HGBT_DIRECT_Q": {
+        "n_cells": 1540,
+        "pooled_ratio_vs_persist": 0.8068,
+        "cov_q10_q90_pct": 40.8,
+        "winkler_80": 312.62
+      },
+      "TIMESTRAL_T_FULL_ORACLE": {
+        "n_cells": 1540,
+        "pooled_ratio_vs_persist": 0.8075,
+        "cov_q10_q90_pct": 42.9,
+        "winkler_80": 319.64
+      },
+      "TIMESTRAL_T_FULL_NWP_DAY1": {
+        "n_cells": 1540,
+        "pooled_ratio_vs_persist": 0.8087,
+        "cov_q10_q90_pct": 43.2,
+        "winkler_80": 321.482
       }
     }
   },
@@ -171,17 +306,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 2.848,
         "RIDGE_ARX_LOG": 1.2077,
-        "HGBT_DIRECT_Q": 1.0632
+        "HGBT_DIRECT_Q": 1.0632,
+        "TIMESTRAL_T_FULL_ORACLE": 0.8441,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.841
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 1.4419,
         "RIDGE_ARX_LOG": 1.2002,
-        "HGBT_DIRECT_Q": 1.1011
+        "HGBT_DIRECT_Q": 1.1011,
+        "TIMESTRAL_T_FULL_ORACLE": 0.8601,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.8622
       },
       "Timestral_T_FULL_1_6h_ratio": 0.8453,
       "Timestral_T_FULL_7_12h_ratio": 0.8614,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.7911,
+        "ci95_blockboot": [
+          0.6307,
+          0.942
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -10.3326,
+          "dm_stat": -1.968,
+          "p_value_two_sided": 0.051096
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.7831,
+        "ci95_blockboot": [
+          0.5648,
+          1.0205
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -21.7179,
+          "dm_stat": -1.346,
+          "p_value_two_sided": 0.180529
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_NWP_DAY1"
     },
     {
       "id": "vouglans",
@@ -194,17 +359,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 4.8733,
         "RIDGE_ARX_LOG": 1.473,
-        "HGBT_DIRECT_Q": 1.0835
+        "HGBT_DIRECT_Q": 1.0835,
+        "TIMESTRAL_T_FULL_ORACLE": 0.844,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.8465
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 2.0271,
         "RIDGE_ARX_LOG": 1.2042,
-        "HGBT_DIRECT_Q": 1.0821
+        "HGBT_DIRECT_Q": 1.0821,
+        "TIMESTRAL_T_FULL_ORACLE": 0.8258,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.8251
       },
       "Timestral_T_FULL_1_6h_ratio": 0.8474,
       "Timestral_T_FULL_7_12h_ratio": 0.8318,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.7813,
+        "ci95_blockboot": [
+          0.6772,
+          0.9092
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -4.1548,
+          "dm_stat": -2.335,
+          "p_value_two_sided": 0.020966
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.7624,
+        "ci95_blockboot": [
+          0.6226,
+          0.9196
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -10.7305,
+          "dm_stat": -2.426,
+          "p_value_two_sided": 0.016557
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_ORACLE"
     },
     {
       "id": "villerest",
@@ -217,17 +412,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 4.9196,
         "RIDGE_ARX_LOG": 1.3919,
-        "HGBT_DIRECT_Q": 1.0751
+        "HGBT_DIRECT_Q": 1.0751,
+        "TIMESTRAL_T_FULL_ORACLE": 0.9025,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.903
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 2.0458,
         "RIDGE_ARX_LOG": 1.3254,
-        "HGBT_DIRECT_Q": 1.1949
+        "HGBT_DIRECT_Q": 1.1949,
+        "TIMESTRAL_T_FULL_ORACLE": 0.9533,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.9562
       },
       "Timestral_T_FULL_1_6h_ratio": 0.9035,
       "Timestral_T_FULL_7_12h_ratio": 0.9549,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.8399,
+        "ci95_blockboot": [
+          0.7809,
+          0.907
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -0.4788,
+          "dm_stat": -2.61,
+          "p_value_two_sided": 0.010056
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.8003,
+        "ci95_blockboot": [
+          0.668,
+          0.9727
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -1.5962,
+          "dm_stat": -1.685,
+          "p_value_two_sided": 0.094326
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_ORACLE"
     },
     {
       "id": "serre_poncon",
@@ -240,17 +465,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 5.0038,
         "RIDGE_ARX_LOG": 1.1043,
-        "HGBT_DIRECT_Q": 0.9829
+        "HGBT_DIRECT_Q": 0.9829,
+        "TIMESTRAL_T_FULL_ORACLE": 0.5468,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.5538
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 2.0763,
         "RIDGE_ARX_LOG": 1.1379,
-        "HGBT_DIRECT_Q": 1.3612
+        "HGBT_DIRECT_Q": 1.3612,
+        "TIMESTRAL_T_FULL_ORACLE": 0.6617,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.671
       },
       "Timestral_T_FULL_1_6h_ratio": 0.5474,
       "Timestral_T_FULL_7_12h_ratio": 0.6597,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.5748,
+        "ci95_blockboot": [
+          0.3793,
+          0.7934
+        ],
+        "dm_hln_hac": {
+          "n": 139,
+          "mean_diff": -0.5115,
+          "dm_stat": -2.682,
+          "p_value_two_sided": 0.008221
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.4971,
+        "ci95_blockboot": [
+          0.3049,
+          0.8446
+        ],
+        "dm_hln_hac": {
+          "n": 139,
+          "mean_diff": -2.0197,
+          "dm_stat": -2.32,
+          "p_value_two_sided": 0.021829
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_ORACLE"
     },
     {
       "id": "senechas",
@@ -263,17 +518,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 5.5543,
         "RIDGE_ARX_LOG": 0.8774,
-        "HGBT_DIRECT_Q": 0.6073
+        "HGBT_DIRECT_Q": 0.6073,
+        "TIMESTRAL_T_FULL_ORACLE": 0.4028,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.386
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 2.1646,
         "RIDGE_ARX_LOG": 0.9159,
-        "HGBT_DIRECT_Q": 0.566
+        "HGBT_DIRECT_Q": 0.566,
+        "TIMESTRAL_T_FULL_ORACLE": 0.4167,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.381
       },
       "Timestral_T_FULL_1_6h_ratio": 0.4003,
       "Timestral_T_FULL_7_12h_ratio": 0.407,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.6356,
+        "ci95_blockboot": [
+          0.5261,
+          1.0382
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -0.2124,
+          "dm_stat": -1.279,
+          "p_value_two_sided": 0.203081
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.6731,
+        "ci95_blockboot": [
+          0.5255,
+          1.1012
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -0.4485,
+          "dm_stat": -1.175,
+          "p_value_two_sided": 0.24209
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_NWP_DAY1"
     },
     {
       "id": "bort_les_orgues",
@@ -286,17 +571,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 2.8526,
         "RIDGE_ARX_LOG": 1.0162,
-        "HGBT_DIRECT_Q": 0.9383
+        "HGBT_DIRECT_Q": 0.9383,
+        "TIMESTRAL_T_FULL_ORACLE": 0.5821,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.6178
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 1.428,
         "RIDGE_ARX_LOG": 1.1405,
-        "HGBT_DIRECT_Q": 0.8805
+        "HGBT_DIRECT_Q": 0.8805,
+        "TIMESTRAL_T_FULL_ORACLE": 0.6446,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.681
       },
       "Timestral_T_FULL_1_6h_ratio": 0.5866,
       "Timestral_T_FULL_7_12h_ratio": 0.6441,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.6584,
+        "ci95_blockboot": [
+          0.5161,
+          0.77
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -0.5722,
+          "dm_stat": -2.892,
+          "p_value_two_sided": 0.004449
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.7735,
+        "ci95_blockboot": [
+          0.5438,
+          0.9873
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -0.6813,
+          "dm_stat": -1.575,
+          "p_value_two_sided": 0.117544
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_ORACLE"
     },
     {
       "id": "naussac",
@@ -309,17 +624,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 3.9901,
         "RIDGE_ARX_LOG": 0.8629,
-        "HGBT_DIRECT_Q": 0.6006
+        "HGBT_DIRECT_Q": 0.6006,
+        "TIMESTRAL_T_FULL_ORACLE": 0.3025,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.2994
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 1.7141,
         "RIDGE_ARX_LOG": 0.7005,
-        "HGBT_DIRECT_Q": 0.5387
+        "HGBT_DIRECT_Q": 0.5387,
+        "TIMESTRAL_T_FULL_ORACLE": 0.4141,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.3963
       },
       "Timestral_T_FULL_1_6h_ratio": 0.303,
       "Timestral_T_FULL_7_12h_ratio": 0.4057,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.4984,
+        "ci95_blockboot": [
+          0.3908,
+          0.7651
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -0.0863,
+          "dm_stat": -2.089,
+          "p_value_two_sided": 0.038556
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.7356,
+        "ci95_blockboot": [
+          0.5556,
+          0.9051
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -0.095,
+          "dm_stat": -2.018,
+          "p_value_two_sided": 0.04553
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_NWP_DAY1"
     },
     {
       "id": "sarrans",
@@ -332,17 +677,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 1.3658,
         "RIDGE_ARX_LOG": 0.9343,
-        "HGBT_DIRECT_Q": 0.956
+        "HGBT_DIRECT_Q": 0.956,
+        "TIMESTRAL_T_FULL_ORACLE": 0.6918,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.6892
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 0.7521,
         "RIDGE_ARX_LOG": 0.7368,
-        "HGBT_DIRECT_Q": 0.7964
+        "HGBT_DIRECT_Q": 0.7964,
+        "TIMESTRAL_T_FULL_ORACLE": 0.6029,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.6034
       },
       "Timestral_T_FULL_1_6h_ratio": 0.6909,
       "Timestral_T_FULL_7_12h_ratio": 0.5995,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.7209,
+        "ci95_blockboot": [
+          0.5841,
+          0.9017
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -10.6051,
+          "dm_stat": -2.8,
+          "p_value_two_sided": 0.00583
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.7577,
+        "ci95_blockboot": [
+          0.6141,
+          0.9097
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -14.2068,
+          "dm_stat": -2.73,
+          "p_value_two_sided": 0.007149
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_NWP_DAY1"
     },
     {
       "id": "panneciere",
@@ -355,17 +730,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 3.6655,
         "RIDGE_ARX_LOG": 0.9709,
-        "HGBT_DIRECT_Q": 0.8543
+        "HGBT_DIRECT_Q": 0.8543,
+        "TIMESTRAL_T_FULL_ORACLE": 0.7784,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.7765
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 1.8586,
         "RIDGE_ARX_LOG": 1.0256,
-        "HGBT_DIRECT_Q": 0.9038
+        "HGBT_DIRECT_Q": 0.9038,
+        "TIMESTRAL_T_FULL_ORACLE": 0.8243,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.8363
       },
       "Timestral_T_FULL_1_6h_ratio": 0.7787,
       "Timestral_T_FULL_7_12h_ratio": 0.8252,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.9114,
+        "ci95_blockboot": [
+          0.8059,
+          0.9891
+        ],
+        "dm_hln_hac": {
+          "n": 137,
+          "mean_diff": -0.0199,
+          "dm_stat": -1.691,
+          "p_value_two_sided": 0.093132
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.9259,
+        "ci95_blockboot": [
+          0.7118,
+          1.0324
+        ],
+        "dm_hln_hac": {
+          "n": 137,
+          "mean_diff": -0.0352,
+          "dm_stat": -1.043,
+          "p_value_two_sided": 0.298742
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_NWP_DAY1"
     },
     {
       "id": "guerledan",
@@ -378,17 +783,47 @@
         "PERSIST": 1.0,
         "SEASONAL_24H": 5.5483,
         "RIDGE_ARX_LOG": 0.9369,
-        "HGBT_DIRECT_Q": 0.6666
+        "HGBT_DIRECT_Q": 0.6666,
+        "TIMESTRAL_T_FULL_ORACLE": 0.3527,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.355
       },
       "ratios_7_12h": {
         "PERSIST": 1.0,
         "SEASONAL_24H": 2.126,
         "RIDGE_ARX_LOG": 1.0149,
-        "HGBT_DIRECT_Q": 0.7857
+        "HGBT_DIRECT_Q": 0.7857,
+        "TIMESTRAL_T_FULL_ORACLE": 0.4575,
+        "TIMESTRAL_T_FULL_NWP_DAY1": 0.4597
       },
       "Timestral_T_FULL_1_6h_ratio": 0.3533,
       "Timestral_T_FULL_7_12h_ratio": 0.4585,
-      "best_1_6h": "T_FULL"
+      "timestral_nwp_vs_hgbt_1_6h": {
+        "ratio_mae": 0.5326,
+        "ci95_blockboot": [
+          0.4357,
+          0.6563
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -0.0393,
+          "dm_stat": -3.371,
+          "p_value_two_sided": 0.000971
+        }
+      },
+      "timestral_nwp_vs_hgbt_7_12h": {
+        "ratio_mae": 0.5852,
+        "ci95_blockboot": [
+          0.3948,
+          0.7293
+        ],
+        "dm_hln_hac": {
+          "n": 140,
+          "mean_diff": -0.1055,
+          "dm_stat": -4.557,
+          "p_value_two_sided": 1.1e-05
+        }
+      },
+      "best_1_6h": "TIMESTRAL_T_FULL_ORACLE"
     }
   ]
 }

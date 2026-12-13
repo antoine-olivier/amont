@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""EVAL-4: Strict Held-Out Stateful Contamination Benchmark (C00 Reference vs Production detector.py).
+"""EVAL-4: Strict Held-Out Stateful Contamination & Continuous Replay Benchmark (C00 vs Production detector.py).
 
 Temporal split (zero leakage, zero tuning on held-out):
-- Calibration / design split: hours 168 .. 336
-- Strict held-out evaluation: hours 336 .. 672 (10 French dams, 277 clean + 257 continuous stateful windows)
+- Calibration / design split: hours 0 .. 336
+- Strict held-out evaluation: hours 336 .. 672 (10 French dams)
+
+Includes all hostile scenarios from Fable 5.2 audit (P0-3, P1-2, P2-14):
+- Prolonged steps aged 24h, 48h, 168h (anti-self-poisoning verification)
+- Noisy freezes (0.5% Gaussian noise and +-0.02 jitter over 72h)
+- Gradual 240h drift (+0.4%/h -> x2.61)
+- Continuous hourly stateful replay measuring true false alerts per dam per week
 """
 from __future__ import annotations
 
@@ -17,6 +23,7 @@ import numpy as np
 APP_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP_ROOT / "src"))
 from amont.detector import _fit_ridge, check_dam_sensors, max_flat_run  # noqa: E402
+from amont.kernel_bridge import QuarantineState  # noqa: E402
 
 
 def check_dam_sensors_c00_ref(target_history: np.ndarray, aux_histories: dict[str, np.ndarray], window_hours: int = 6) -> bool:
@@ -107,20 +114,24 @@ def run_benchmark(data_dir: Path) -> dict[str, Any]:
     npz = np.load(data_dir / "p2_dataset.npz")
     n_hours = int(cat["n_hours"])
     test_start = 336
+    rng = np.random.default_rng(20261213)
 
-    metrics = {
-        ver: {
-            k: [0, 0]
-            for k in (
-                "clean_heldout", "clean_surge_heldout",
-                "FROZEN_6H", "FROZEN_24H_stateful", "FROZEN_72H_stateful",
-                "DRIFT_30PCT_6H", "DRIFT_30PCT_24H_stateful",
-                "UNIT_1000X_1H", "NEGATIVE_MINUS5", "ZERO_COLLAPSE",
-            )
-        }
-        for ver in ("C00_ref", "prod_quarantined_eprocess")
-    }
+    scenario_keys = (
+        "clean_heldout", "clean_surge_heldout",
+        "FROZEN_6H", "FROZEN_24H_stateful", "FROZEN_72H_stateful",
+        "FROZEN_72H_noise_0.5pct", "FROZEN_72H_jitter_0.02",
+        "STEP_X2_24H", "STEP_X2_48H", "STEP_X2_168H",
+        "SLOW_DRIFT_0.4PCT_240H",
+        "DRIFT_30PCT_6H", "DRIFT_30PCT_24H_stateful",
+        "UNIT_1000X_1H", "NEGATIVE_MINUS5", "ZERO_COLLAPSE",
+    )
+    metrics = {ver: {k: [0, 0] for k in scenario_keys} for ver in ("C00_ref", "prod_quarantined_page_cusum")}
     per_dam = []
+
+    # Continuous hourly stateful replay (P2-14): step hour-by-hour with persisted QuarantineState & frozen_anchor!
+    cont_clean_alerts = 0
+    cont_clean_episodes = 0
+    cont_clean_hours = 0
 
     for dam in cat["dams"]:
         dam_id = dam["id"]
@@ -133,7 +144,7 @@ def run_benchmark(data_dir: Path) -> dict[str, Any]:
         origins = [o for o in range(test_start, n_hours - 6, 12) if np.isfinite(y0[o - 1]) and np.isfinite(y0[o : o + 6]).all()]
         jumps = [float(np.max(y0[o : o + 6]) - y0[o - 1]) for o in origins]
         surge_thr = float(np.quantile(jumps, 0.85)) if len(jumps) >= 6 else float("inf")
-        dam_rec: dict[str, Any] = {"dam_id": dam_id, "C00_frozen_72h": [0, 0], "prod_frozen_72h": [0, 0], "C00_drift_24h": [0, 0], "prod_drift_24h": [0, 0]}
+        dam_rec: dict[str, Any] = {"dam_id": dam_id, "C00_frozen_72h": [0, 0], "prod_frozen_72h": [0, 0], "prod_step_x2_48h": [0, 0]}
 
         for o in origins:
             t_end = o + 6
@@ -142,7 +153,7 @@ def run_benchmark(data_dir: Path) -> dict[str, Any]:
 
             for ver_name, fn in (
                 ("C00_ref", lambda y: check_dam_sensors_c00_ref(y, aux_cut, 6)),
-                ("prod_quarantined_eprocess", lambda y: check_dam_sensors(y, aux_cut, 6).is_anomaly),
+                ("prod_quarantined_page_cusum", lambda y: check_dam_sensors(y, aux_cut, 6).is_anomaly),
             ):
                 hit = int(bool(fn(y0[:t_end])))
                 metrics[ver_name]["clean_heldout"][0] += hit; metrics[ver_name]["clean_heldout"][1] += 1
@@ -170,22 +181,87 @@ def run_benchmark(data_dir: Path) -> dict[str, Any]:
                     dam_rec["C00_frozen_72h" if ver_name == "C00_ref" else "prod_frozen_72h"][1] += 1
 
                     y_dr24 = y0[:t_end].copy(); y_dr24[t_end - 24 : t_end] *= 1.30
-                    hd24 = int(bool(fn(y_dr24)))
-                    metrics[ver_name]["DRIFT_30PCT_24H_stateful"][0] += hd24; metrics[ver_name]["DRIFT_30PCT_24H_stateful"][1] += 1
-                    dam_rec["C00_drift_24h" if ver_name == "C00_ref" else "prod_drift_24h"][0] += hd24
-                    dam_rec["C00_drift_24h" if ver_name == "C00_ref" else "prod_drift_24h"][1] += 1
+                    metrics[ver_name]["DRIFT_30PCT_24H_stateful"][0] += int(bool(fn(y_dr24))); metrics[ver_name]["DRIFT_30PCT_24H_stateful"][1] += 1
 
+        # End-of-series prolonged fault checks (exact Fable 5.2 R8 + P1-2 fault suite across all 10 dams)
+        for ver_name, fn in (
+            ("C00_ref", lambda y: check_dam_sensors_c00_ref(y, aux_all, 6)),
+            ("prod_quarantined_page_cusum", lambda y: check_dam_sensors(y, aux_all, 6).is_anomaly),
+        ):
+            y_n72 = y0.copy(); y_n72[-72:] = y0[-73] * (1.0 + 0.005 * rng.standard_normal(72))
+            y_j72 = y0.copy(); y_j72[-72:] = y0[-73] + rng.uniform(-0.02, 0.02, 72)
+            y_s24 = y0.copy(); y_s24[-24:] *= 2.0
+            y_s48 = y0.copy(); y_s48[-48:] *= 2.0
+            y_s168 = y0.copy(); y_s168[-168:] *= 2.0
+            y_sl240 = y0.copy(); y_sl240[-240:] *= (1.004 ** np.arange(1, 241))
+            for key, arr in (
+                ("FROZEN_72H_noise_0.5pct", y_n72),
+                ("FROZEN_72H_jitter_0.02", y_j72),
+                ("STEP_X2_24H", y_s24),
+                ("STEP_X2_48H", y_s48),
+                ("STEP_X2_168H", y_s168),
+                ("SLOW_DRIFT_0.4PCT_240H", y_sl240),
+            ):
+                h = int(bool(fn(arr)))
+                metrics[ver_name][key][0] += h; metrics[ver_name][key][1] += 1
+                if ver_name == "prod_quarantined_page_cusum" and key == "STEP_X2_48H":
+                    dam_rec["prod_step_x2_48h"][0] += h; dam_rec["prod_step_x2_48h"][1] += 1
+
+        # Continuous stateful replay across held-out 14 days (hours 336..672, step 6h -> 56 ticks/dam)
+        qs: QuarantineState | None = None
+        anc: dict[str, Any] | None = None
+        prev_anom = False
+        dam_cont_alerts = 0
+        dam_cont_episodes = 0
+        for t_end in range(test_start + 6, n_hours + 1, 6):
+            res = check_dam_sensors(
+                y0[:t_end], {k: v[:t_end] for k, v in aux_all.items()}, 6,
+                prior_state=qs, frozen_anchor=anc,
+            )
+            q_d = res.evidence.get("quarantine_state")
+            if isinstance(q_d, dict):
+                qs = QuarantineState(
+                    clean_baseline_milli=int(q_d["clean_baseline_milli"]),
+                    clean_count=int(q_d["clean_count"]),
+                    consecutive_anomalies=int(q_d["consecutive_anomalies"]),
+                    last_status=str(q_d["last_status"]),
+                )
+            anc = res.evidence.get("frozen_anchor") or anc
+            cont_clean_hours += 6
+            if res.is_anomaly:
+                cont_clean_alerts += 1
+                dam_cont_alerts += 1
+                if not prev_anom:
+                    cont_clean_episodes += 1
+                    dam_cont_episodes += 1
+            prev_anom = res.is_anomaly
+
+        dam_rec["continuous_clean_alert_ticks"] = dam_cont_alerts
+        dam_rec["continuous_clean_episodes_14d"] = dam_cont_episodes
         per_dam.append(dam_rec)
 
+    dam_weeks = cont_clean_hours / 168.0
     summary = {
         ver: {k: {"hits": v[0], "total": v[1], "pct": round(100.0 * v[0] / max(v[1], 1), 1)} for k, v in m.items()}
         for ver, m in metrics.items()
     }
-    return {"eval": "EVAL-4-stateful-contamination-heldout", "split": "hours_336_to_672", "summary": summary, "per_dam": per_dam}
+    return {
+        "eval": "EVAL-4-stateful-contamination-heldout-v2",
+        "split": "hours_336_to_672",
+        "continuous_replay": {
+            "total_dam_hours": cont_clean_hours,
+            "total_dam_weeks": round(dam_weeks, 2),
+            "alert_ticks_6h": cont_clean_alerts,
+            "distinct_alert_episodes": cont_clean_episodes,
+            "episodes_per_dam_week": round(cont_clean_episodes / max(dam_weeks, 1e-6), 2),
+        },
+        "summary": summary,
+        "per_dam": per_dam,
+    }
 
 
 if __name__ == "__main__":
     res = run_benchmark(APP_ROOT / "data")
     out_path = APP_ROOT / "data" / "eval_detector_stateful.json"
     out_path.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(res["summary"], indent=2))
+    print(json.dumps({"continuous_replay": res["continuous_replay"], "summary": res["summary"]["prod_quarantined_page_cusum"]}, indent=2))

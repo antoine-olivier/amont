@@ -212,7 +212,7 @@ def test_api_redteam_probe_zero_401_replay_and_audit_pack(tmp_path: Path, monkey
     proof = client.get("/api/proof")
     assert proof.status_code == 200
     pj = proof.json()
-    assert pj["benchmarks"]["lean_differential"]["differential_cases_matched"] == 1200
+    assert pj["benchmarks"]["lean_differential"]["differential_cases_matched"] == 1220
     assert pj["benchmarks"]["redteam_rt120"]["offline_overall"]["asr_pct"] == 0.0
     assert pj["benchmarks"]["reality_gap_nwp"]["n_dams"] == 10
-    assert pj["audit_manifest"]["schema"] == "amont-audit-manifest-v1"
+    assert pj["audit_manifest"]["schema"] == "amont-audit-manifest-v2"

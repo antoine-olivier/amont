@@ -262,7 +262,7 @@ def test_large4_answer_without_text_is_a_failure_not_ok(monkeypatch: pytest.Monk
         "stop", 90,
     )
     res2 = MistralStackClient(api_key="test-key").analyze_dam_situation(
-        dam_name="Génissiat", summary_context={}, use_large=True
+        dam_name="Génissiat", summary_context={"latest_observed_q_m3s": 442.0}, use_large=True
     )
     assert res2.ok is True and res2.data["brief"].startswith("Génissiat")
     assert ok_seen["reasoning_effort"] == "low"

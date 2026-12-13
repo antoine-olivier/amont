@@ -19,6 +19,7 @@ from amont.conformal_online import replay_conformal_states
 from amont.detector import check_dam_sensors
 from amont.forecaster import DamForecaster
 from amont.ingestion import fetch_open_meteo_grid, fetch_station_hourly, fetch_station_hourly_audited
+from amont.kernel_bridge import QuarantineState
 from amont.sealing import seal_forecast, utc_now_iso
 from amont.store import AmontStore
 
@@ -202,6 +203,7 @@ def _generate_hourly_mistral_briefs(
         api_key=settings.mistral_api_key,
         monthly_cap_eur=settings.mistral_monthly_cap_eur,
         timeout_ms=25000,
+        spend_store=store,
     )
     briefs: list[dict[str, Any]] = []
     for lang, use_large in (("en", True), ("fr", False)):
@@ -211,6 +213,7 @@ def _generate_hourly_mistral_briefs(
                 summary_context=context,
                 lang=lang,
                 use_large=use_large,
+                strict_grounding=True,
             )
             briefs.append({
                 "dam_id": dam_id,
@@ -351,9 +354,38 @@ def run_live_cycle(
             ctx_target = target_arr[:ctx_len]
             ctx_aux = {k: v[:ctx_len] for k, v in aux_map.items()}
 
-            chk = check_dam_sensors(
-                ctx_target, ctx_aux, window_hours=6, negative_rejected_count=target_neg_rejected
+            prior_row = store.get_quarantine_state(dam_id, target_code)
+            prior_qs = (
+                QuarantineState(
+                    clean_baseline_milli=int(prior_row["clean_baseline_milli"]),
+                    clean_count=int(prior_row["clean_count"]),
+                    consecutive_anomalies=int(prior_row["consecutive_anomalies"]),
+                    last_status=str(prior_row["last_status"]),
+                )
+                if prior_row
+                else None
             )
+            prior_anchor = prior_row.get("frozen_anchor") if prior_row else None
+
+            chk = check_dam_sensors(
+                ctx_target,
+                ctx_aux,
+                window_hours=6,
+                negative_rejected_count=target_neg_rejected,
+                prior_state=prior_qs,
+                frozen_anchor=prior_anchor,
+            )
+            qs_out = chk.evidence.get("quarantine_state")
+            if isinstance(qs_out, dict):
+                store.upsert_quarantine_state(
+                    dam_id=dam_id,
+                    code_station=target_code,
+                    clean_baseline_milli=int(qs_out["clean_baseline_milli"]),
+                    clean_count=int(qs_out["clean_count"]),
+                    consecutive_anomalies=int(qs_out["consecutive_anomalies"]),
+                    last_status=str(qs_out["last_status"]),
+                    frozen_anchor=chk.evidence.get("frozen_anchor") or prior_anchor or {},
+                )
             store.record_sensor_check(
                 dam_id=dam_id, code_station=target_code, status=chk.status,
                 reason_code=chk.reason_code, evidence=chk.evidence, is_simulation=False,
@@ -399,11 +431,13 @@ def run_live_cycle(
                         q10_conformal=step["q10_conformal"], q90_conformal=step["q90_conformal"],
                         meteo_is_live=True, sealed_at=sealed_at, provenance="prospective",
                         drand_round=drand_round, drand_randomness=drand_rand,
+                        sensor_status=chk.status, lead_from_sealed_h=lead_from_sealed_h,
                     )
                     item = {
                         "seal_id": seal_id, "dam_id": dam_id, "code_station": target_code, "arm": arm_name,
                         "model_id": arm_data["model_id"], "issued_at": issued_iso, "target_time": target_iso,
                         "horizon_h": h_step, "lead_from_sealed_h": lead_from_sealed_h,
+                        "sensor_status": chk.status,
                         "q10": step["q10"], "q50": step["q50"], "q90": step["q90"],
                         "q10_conformal": step["q10_conformal"], "q90_conformal": step["q90_conformal"],
                         "meteo_is_live": True, "compute_ms": arm_data["compute_ms"], "payload_json": payload_json,

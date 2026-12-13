@@ -19,7 +19,7 @@ from amont.readonly import find_valve_order
 AUDIT_SQL_TEMPLATES: dict[str, str] = {
     "sealed_duel": """SELECT
     arm,
-    if(horizon_h <= 6, '1-6h', '7-12h') AS band,
+    multiIf(coalesce(lead_from_sealed_h, horizon_h) <= 6, '1-6h', coalesce(lead_from_sealed_h, horizon_h) <= 12, '7-12h', '13h+') AS band,
     count() AS n_scored,
     round(avg(abs(obs.value - f.q50)), 3) AS mae_m3s,
     round(100.0 * avg(obs.value >= f.q10 AND obs.value <= f.q90), 1) AS cov_raw_pct,
@@ -32,6 +32,7 @@ INNER JOIN amont_watch.observations_hourly FINAL AS obs
    AND obs.ts = f.target_time
 WHERE obs.value IS NOT NULL
   AND f.provenance = 'prospective'  -- forward score only: replays are not counted
+  AND coalesce(f.sensor_status, 'HEALTHY') = 'HEALTHY'
 GROUP BY arm, band
 ORDER BY band, arm;""",
     "dam_latest_series": """SELECT code_station, role, grandeur, ts, value
@@ -118,7 +119,9 @@ class AmontStore:
                     payload_json TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     sealed_at TEXT,
-                    provenance TEXT
+                    provenance TEXT,
+                    lead_from_sealed_h INTEGER,
+                    sensor_status TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_fc_dam_arm ON forecasts_sealed(dam_id, arm, issued_at);
                 CREATE TABLE IF NOT EXISTS sensor_checks (
@@ -131,6 +134,22 @@ class AmontStore:
                     reason_code TEXT NOT NULL,
                     evidence_json TEXT NOT NULL,
                     trace_id TEXT NOT NULL DEFAULT ''
+                );
+                CREATE TABLE IF NOT EXISTS sensor_quarantine_state (
+                    dam_id TEXT NOT NULL,
+                    code_station TEXT NOT NULL,
+                    clean_baseline_milli INTEGER NOT NULL DEFAULT 0,
+                    clean_count INTEGER NOT NULL DEFAULT 0,
+                    consecutive_anomalies INTEGER NOT NULL DEFAULT 0,
+                    last_status TEXT NOT NULL DEFAULT 'healthy',
+                    frozen_anchor_json TEXT NOT NULL DEFAULT '{}',
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (dam_id, code_station)
+                );
+                CREATE TABLE IF NOT EXISTS api_spend (
+                    month_utc TEXT PRIMARY KEY,
+                    spent_eur REAL NOT NULL DEFAULT 0.0,
+                    updated_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS operator_log (
                     entry_id TEXT PRIMARY KEY,
@@ -147,9 +166,14 @@ class AmontStore:
             )
             # Migration for databases created before schema amont-seal-v2 (CREATE IF NOT EXISTS keeps old columns).
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(forecasts_sealed)")}
-            for col in ("sealed_at", "provenance"):
+            for col, col_type in (
+                ("sealed_at", "TEXT"),
+                ("provenance", "TEXT"),
+                ("lead_from_sealed_h", "INTEGER"),
+                ("sensor_status", "TEXT"),
+            ):
                 if col not in cols:
-                    conn.execute(f"ALTER TABLE forecasts_sealed ADD COLUMN {col} TEXT")
+                    conn.execute(f"ALTER TABLE forecasts_sealed ADD COLUMN {col} {col_type}")
             # Prevent duplicate prospective seals on worker retry within the same hour.
             try:
                 conn.execute(
@@ -252,8 +276,8 @@ class AmontStore:
                 """INSERT OR IGNORE INTO forecasts_sealed
                 (seal_id, dam_id, code_station, arm, model_id, issued_at, target_time, horizon_h,
                  q10, q50, q90, q10_conformal, q90_conformal, meteo_is_live, compute_ms, payload_json, created_at,
-                 sealed_at, provenance)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                 sealed_at, provenance, lead_from_sealed_h, sensor_status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [
                     (
                         it["seal_id"], it["dam_id"], it["code_station"], it["arm"], it["model_id"],
@@ -263,6 +287,8 @@ class AmontStore:
                         1 if it.get("meteo_is_live", True) else 0,
                         float(it.get("compute_ms", 0.0)), it["payload_json"], now,
                         it.get("sealed_at"), it.get("provenance"),
+                        int(it["lead_from_sealed_h"]) if it.get("lead_from_sealed_h") is not None else None,
+                        it.get("sensor_status"),
                     )
                     for it in items
                 ],
@@ -438,9 +464,88 @@ class AmontStore:
             })
         return entry
 
+    def get_quarantine_state(self, dam_id: str, code_station: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """SELECT dam_id, code_station, clean_baseline_milli, clean_count, consecutive_anomalies,
+                          last_status, frozen_anchor_json, updated_at
+                   FROM sensor_quarantine_state WHERE dam_id = ? AND code_station = ?""",
+                (dam_id, code_station),
+            ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        try:
+            d["frozen_anchor"] = json.loads(d.pop("frozen_anchor_json") or "{}")
+        except Exception:  # noqa: BLE001
+            d["frozen_anchor"] = {}
+        return d
+
+    def upsert_quarantine_state(
+        self,
+        *,
+        dam_id: str,
+        code_station: str,
+        clean_baseline_milli: int,
+        clean_count: int,
+        consecutive_anomalies: int,
+        last_status: str,
+        frozen_anchor: dict[str, Any] | None = None,
+    ) -> None:
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO sensor_quarantine_state
+                (dam_id, code_station, clean_baseline_milli, clean_count, consecutive_anomalies,
+                 last_status, frozen_anchor_json, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(dam_id, code_station) DO UPDATE SET
+                    clean_baseline_milli=excluded.clean_baseline_milli,
+                    clean_count=excluded.clean_count,
+                    consecutive_anomalies=excluded.consecutive_anomalies,
+                    last_status=excluded.last_status,
+                    frozen_anchor_json=excluded.frozen_anchor_json,
+                    updated_at=excluded.updated_at""",
+                (
+                    dam_id,
+                    code_station,
+                    int(clean_baseline_milli),
+                    int(clean_count),
+                    int(consecutive_anomalies),
+                    str(last_status),
+                    json.dumps(frozen_anchor or {}, sort_keys=True, separators=(",", ":")),
+                    now,
+                ),
+            )
+
+    def get_monthly_spend(self, month_utc: str | None = None) -> float:
+        m = month_utc or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m")
+        with self._connect() as conn:
+            row = conn.execute("SELECT spent_eur FROM api_spend WHERE month_utc = ?", (m,)).fetchone()
+        return float(row["spent_eur"]) if row else 0.0
+
+    def add_monthly_spend(self, amount_eur: float, month_utc: str | None = None) -> float:
+        m = month_utc or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m")
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        inc = max(0.0, float(amount_eur))
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO api_spend (month_utc, spent_eur, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(month_utc) DO UPDATE SET
+                    spent_eur = api_spend.spent_eur + excluded.spent_eur,
+                    updated_at = excluded.updated_at""",
+                (m, inc, now),
+            )
+            row = conn.execute("SELECT spent_eur FROM api_spend WHERE month_utc = ?", (m,)).fetchone()
+        return float(row["spent_eur"]) if row else inc
+
     _DUEL_SQL = """SELECT
                     f.arm AS arm,
-                    CASE WHEN f.horizon_h <= 6 THEN '1-6h' ELSE '7-12h' END AS band,
+                    CASE
+                        WHEN COALESCE(f.lead_from_sealed_h, f.horizon_h) <= 6 THEN '1-6h'
+                        WHEN COALESCE(f.lead_from_sealed_h, f.horizon_h) <= 12 THEN '7-12h'
+                        ELSE '13h+'
+                    END AS band,
                     COUNT(*) AS n_scored,
                     AVG(ABS(o.value - f.q50)) AS mae_m3s,
                     100.0 * AVG(CASE WHEN o.value >= f.q10 AND o.value <= f.q90 THEN 1.0 ELSE 0.0 END) AS cov_raw_pct,
@@ -469,44 +574,71 @@ class AmontStore:
             for r in rows
         ]
 
-    def get_proof_scoreboard(self) -> dict[str, Any]:
-        """Score sealed forecasts whose target has a realized observation, split by provenance.
+    def realized_observations_digest(self) -> dict[str, Any]:
+        """SHA-256 of realized Hub'Eau Q observations currently scoring prospective seals (P2-15 anti-revision anchor)."""
+        import hashlib
 
-        `scored_duel` counts ONLY prospective seals (sealed before their target). Replays of the frozen
-        dataset and legacy seals without provenance go to `retrospective_duel`, never to the forward score.
-        """
-        fwd = "f.provenance = 'prospective'"
         with self._connect() as conn:
-            prospective = conn.execute(self._DUEL_SQL.format(cond=fwd)).fetchall()
-            retro = conn.execute(self._DUEL_SQL.format(cond=f"(f.provenance IS NULL OR f.provenance != 'prospective')")).fetchall()
+            rows = conn.execute(
+                """SELECT DISTINCT o.dam_id, o.code_station, o.ts, o.value
+                FROM observations_hourly AS o
+                INNER JOIN forecasts_sealed AS f
+                    ON o.dam_id = f.dam_id
+                   AND o.code_station = f.code_station
+                   AND o.grandeur = 'Q'
+                   AND o.ts = f.target_time
+                WHERE o.value IS NOT NULL AND f.provenance = 'prospective'
+                ORDER BY o.dam_id, o.code_station, o.ts"""
+            ).fetchall()
+        lines = [f"{r['dam_id']}|{r['code_station']}|{r['ts']}|{round(float(r['value']), 4):.4f}" for r in rows]
+        digest = hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+        return {"n_obs": len(lines), "sha256": digest}
+
+    def get_proof_scoreboard(self) -> dict[str, Any]:
+        """Score sealed forecasts whose target has a realized observation, split by provenance & sensor health.
+
+        `scored_duel` counts ONLY prospective seals issued on HEALTHY sensors (excluding `SUSPECT_SENSOR`/`UNIT_ERROR`).
+        `scored_duel_all_sensors` reports unfiltered prospective scores for audit transparency.
+        """
+        fwd_healthy = "f.provenance = 'prospective' AND COALESCE(f.sensor_status, 'HEALTHY') = 'HEALTHY'"
+        fwd_all = "f.provenance = 'prospective'"
+        with self._connect() as conn:
+            prospective = conn.execute(self._DUEL_SQL.format(cond=fwd_healthy)).fetchall()
+            prospective_all = conn.execute(self._DUEL_SQL.format(cond=fwd_all)).fetchall()
+            retro = conn.execute(self._DUEL_SQL.format(cond="(f.provenance IS NULL OR f.provenance != 'prospective')")).fetchall()
             recent_seals = conn.execute(
-                """SELECT seal_id, dam_id, code_station, arm, model_id, issued_at, target_time, horizon_h, q10, q50, q90,
+                """SELECT seal_id, dam_id, code_station, arm, model_id, issued_at, target_time, horizon_h,
+                          lead_from_sealed_h, sensor_status, q10, q50, q90,
                           meteo_is_live, COALESCE(provenance, 'legacy') AS provenance, sealed_at
                 FROM forecasts_sealed ORDER BY created_at DESC LIMIT 25"""
             ).fetchall()
             counts = conn.execute(
                 """SELECT COUNT(*) AS n,
                           COALESCE(SUM(CASE WHEN provenance = 'prospective' THEN 1 ELSE 0 END), 0) AS n_pro,
-                          COALESCE(SUM(CASE WHEN provenance = 'retrospective' THEN 1 ELSE 0 END), 0) AS n_retro
+                          COALESCE(SUM(CASE WHEN provenance = 'retrospective' THEN 1 ELSE 0 END), 0) AS n_retro,
+                          COALESCE(SUM(CASE WHEN provenance = 'prospective' AND sensor_status IN ('SUSPECT_SENSOR', 'UNIT_ERROR') THEN 1 ELSE 0 END), 0) AS n_suspect_pro
                 FROM forecasts_sealed"""
             ).fetchone()
 
         n_total = int(counts["n"]) if counts else 0
         n_pro = int(counts["n_pro"]) if counts else 0
         n_retro = int(counts["n_retro"]) if counts else 0
+        n_suspect_pro = int(counts["n_suspect_pro"]) if counts else 0
         return {
             "total_sealed_forecasts": n_total,
             "prospective_seals": n_pro,
             "retrospective_seals": n_retro,
             "legacy_seals": n_total - n_pro - n_retro,
+            "suspect_sensor_seals_excluded": n_suspect_pro,
             "scored_duel": self._duel_rows(prospective),
+            "scored_duel_all_sensors": self._duel_rows(prospective_all),
             "retrospective_duel": self._duel_rows(retro),
             "scoreboard_note": (
-                "scored_duel counts only seals created before their target (provenance=prospective). "
-                "retrospective_duel replays past data and is not a forward test. "
-                "The local clock cannot prove 'before' to an outside reader: publish ledger_digest in a dated public commit."
+                "scored_duel counts only prospective seals issued on HEALTHY sensors (replays and SUSPECT_SENSOR/UNIT_ERROR "
+                "seals are separated). Realized observations used for scoring are hashed in realized_observations_digest."
             ),
             "ledger_digest": self.ledger_digest(),
+            "realized_observations_digest": self.realized_observations_digest(),
             "recent_seals": [dict(r) for r in recent_seals],
             "audit_sql": AUDIT_SQL_TEMPLATES["sealed_duel"],
         }

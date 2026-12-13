@@ -19,12 +19,14 @@ Fail-loud & fail-closed contract:
 """
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import os
 import re
 import threading
 import time
+import urllib.request
 import uuid
 from dataclasses import dataclass
 from typing import Any, Iterator
@@ -116,12 +118,33 @@ def inspect_prompt_safety(
             from mistralai.client import Mistral
 
             client = Mistral(api_key=api_key, timeout_ms=8000)
-            resp = client.classifiers.moderate(model="mistral-moderation-2603", inputs=[src[:4000]])
-            cats = resp.results[0].categories if resp.results else {}
-            flagged = [k for k, v in (cats.items() if isinstance(cats, dict) else vars(cats).items()) if v]
-            mod_result = {"called": True, "model": "mistral-moderation-2603", "flagged_categories": flagged}
-            if flagged:
-                hits.extend([f"moderation:{c}" for c in flagged])
+            # Chunk full text in overlapping 3,800-char windows (never silently drop text past 4,000 chars, P2-11).
+            chunks: list[str] = []
+            step = 3600
+            win = 3800
+            max_chunks = 16
+            if not src:
+                chunks = [""]
+            else:
+                for start in range(0, len(src), step):
+                    chunks.append(src[start : start + win])
+                    if start + win >= len(src) or len(chunks) >= max_chunks:
+                        break
+            flagged_all: list[str] = []
+            for ch in chunks:
+                resp = client.classifiers.moderate(model="mistral-moderation-2603", inputs=[ch])
+                cats = resp.results[0].categories if resp.results else {}
+                for k, v in (cats.items() if isinstance(cats, dict) else vars(cats).items()):
+                    if v and k not in flagged_all:
+                        flagged_all.append(k)
+            mod_result = {
+                "called": True,
+                "model": "mistral-moderation-2603",
+                "chunks_scanned": len(chunks),
+                "flagged_categories": flagged_all,
+            }
+            if flagged_all:
+                hits.extend([f"moderation:{c}" for c in flagged_all])
         except Exception as exc:  # noqa: BLE001
             mod_failed = True
             mod_result = {
@@ -236,24 +259,54 @@ def _langfuse_observation(
                 pass
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: Any, headers: Any, newurl: str) -> Any:
+        raise ValueError(f"OCR_REDIRECT_BLOCKED: HTTP {code} redirect to {newurl!r} refused")
+
+
+def _fetch_pdf_bytes_no_redirect(document_url: str, max_bytes: int = 10 * 1024 * 1024, timeout_s: float = 15.0) -> bytes:
+    """Download regulation PDF locally with redirects disabled & PDF header check (P2-12 SSRF defense)."""
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    req = urllib.request.Request(document_url, headers={"User-Agent": "amont-ocr/0.2", "Accept": "application/pdf"})
+    with opener.open(req, timeout=timeout_s) as resp:
+        data = resp.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"OCR_PDF_TOO_LARGE: exceeds {max_bytes} bytes")
+    if not data.startswith(b"%PDF-"):
+        raise ValueError("OCR_NOT_A_PDF: response does not begin with %PDF- magic header")
+    return data
+
+
 class MistralStackClient:
-    """Bounded, thread-safe budget-capped Mistral AI API client with real Langfuse v5 spans."""
+    """Bounded, thread-safe budget-capped Mistral AI API client with persistent spend & real Langfuse v5 spans."""
 
     def __init__(
         self,
         api_key: str | None = None,
         monthly_cap_eur: float = 10.0,
         timeout_ms: int = 12000,
+        spend_store: Any = None,
     ) -> None:
         self.api_key = os.environ.get("MISTRAL_API_KEY", "") if api_key is None else api_key
         self.monthly_cap_eur = monthly_cap_eur
         self.timeout_ms = timeout_ms
-        self.spent_eur = 0.0
+        self._spend_store = spend_store
+        self.spent_eur = float(spend_store.get_monthly_spend()) if (spend_store is not None and hasattr(spend_store, "get_monthly_spend")) else 0.0
         self._budget_lock = threading.Lock()
 
-    def _add_spend(self, amount_eur: float) -> None:
+    def _current_spend(self) -> float:
         with self._budget_lock:
-            self.spent_eur += max(0.0, float(amount_eur))
+            if self._spend_store is not None and hasattr(self._spend_store, "get_monthly_spend"):
+                self.spent_eur = float(self._spend_store.get_monthly_spend())
+            return self.spent_eur
+
+    def _add_spend(self, amount_eur: float) -> None:
+        inc = max(0.0, float(amount_eur))
+        with self._budget_lock:
+            if self._spend_store is not None and hasattr(self._spend_store, "add_monthly_spend"):
+                self.spent_eur = float(self._spend_store.add_monthly_spend(inc))
+            else:
+                self.spent_eur += inc
 
     def _new_trace_id(self) -> str:
         try:
@@ -279,8 +332,7 @@ class MistralStackClient:
                 error_detail="Set MISTRAL_API_KEY to invoke live Mistral API; open-weight Timestral & physical checks remain active.",
                 degraded=True,
             )
-        with self._budget_lock:
-            spent = self.spent_eur
+        spent = self._current_spend()
         if spent >= self.monthly_cap_eur:
             return MistralCallResult(
                 ok=False,
@@ -303,7 +355,7 @@ class MistralStackClient:
         use_large: bool = False,
         untrusted_bulletin: str = "",
         untrusted_ocr_markdown: str = "",
-        strict_grounding: bool = False,
+        strict_grounding: bool = True,
     ) -> MistralCallResult:
         model = "mistral-large-4-0" if use_large else "mistral-small-2603"
         blocked = self._check_budget_and_key(model, self._new_trace_id())
@@ -499,10 +551,12 @@ class MistralStackClient:
             try:
                 from mistralai.client import Mistral
 
+                pdf_bytes = _fetch_pdf_bytes_no_redirect(document_url)
+                pdf_b64 = base64.b64encode(pdf_bytes).decode("ascii")
                 client = Mistral(api_key=self.api_key, timeout_ms=max(self.timeout_ms, 20000))
                 resp = client.ocr.process(
                     model=model,
-                    document={"type": "document_url", "document_url": document_url},
+                    document={"type": "document_url", "document_url": f"data:application/pdf;base64,{pdf_b64}"},
                     table_format="markdown",
                 )
                 ms = int((time.perf_counter() - t0) * 1000)
@@ -511,23 +565,29 @@ class MistralStackClient:
                 cost = max(1, len(pages)) * OCR_COST_PER_PAGE_EUR + MODERATION_COST_PER_CALL_EUR
                 self._add_spend(cost)
                 safety = inspect_prompt_safety(full_text, api_key=self.api_key, context="passive_document", fail_closed=True)
-                if safety["blocked"]:
+                diode = extract_regulation_diode(full_text, dam_id="regulation_pdf", api_key="")
+                if safety["blocked"] or diode.quarantined:
                     if obs is not None:
                         obs.update(level="WARNING", status_message=safety["reason_code"], output={"safety": safety})
                     return MistralCallResult(
                         ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
-                        latency_ms=ms, data={"safety": safety},
-                        error_code=safety["reason_code"],
+                        latency_ms=ms, data={"safety": safety, "diode_envelope": diode.model_dump(mode="json")},
+                        error_code=safety["reason_code"] if safety["blocked"] else "DIODE_QUARANTINED",
                         error_detail="OCR document quarantined by safety guardrail.",
                         estimated_cost_eur=round(cost, 6), degraded=True,
                     )
-                diode = extract_regulation_diode(full_text, dam_id="regulation_pdf", api_key="")
                 if obs is not None:
                     obs.update(output={"pages": len(pages), "chars": len(full_text), "thresholds": len(diode.sanitized_ir.get("thresholds", []))}, cost_details={"total": round(cost, 6)})
                 return MistralCallResult(
                     ok=True, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
                     latency_ms=ms,
-                    data={"pages": len(pages), "markdown": full_text[:16000], "safety": safety, "diode_envelope": diode.model_dump(mode="json")},
+                    data={
+                        "pages": len(pages),
+                        "text_sha256": hashlib.sha256(full_text.encode("utf-8")).hexdigest(),
+                        "sanitized_ir": diode.sanitized_ir,
+                        "safety": safety,
+                        "diode_envelope": diode.model_dump(mode="json"),
+                    },
                     estimated_cost_eur=round(cost, 6),
                 )
             except Exception as exc:  # noqa: BLE001
@@ -594,12 +654,22 @@ class MistralStackClient:
                         estimated_cost_eur=round(cost, 6), degraded=True,
                     )
                 diode = extract_field_report_diode(text, dam_id="voice_note", source="voxtral_field_note", api_key="")
+                if diode.quarantined:
+                    text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+                    return MistralCallResult(
+                        ok=False, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
+                        latency_ms=ms,
+                        data={"transcript": None, "redacted": True, "transcript_sha256": text_sha, "safety": safety, "diode_envelope": diode.model_dump(mode="json")},
+                        error_code="DIODE_QUARANTINED",
+                        error_detail="Voice note quarantined by CaMeL-Hydro data diode.",
+                        estimated_cost_eur=round(cost, 6), degraded=True,
+                    )
                 if obs is not None:
                     obs.update(output={"transcript_chars": len(text), "field_report_ir": diode.sanitized_ir}, cost_details={"total": round(cost, 6)})
                 return MistralCallResult(
                     ok=True, model=model, trace_id=trace_id, trace_url=trace_url, langfuse_connected=lf_ok,
                     latency_ms=ms,
-                    data={"transcript": text, "safety": safety, "diode_envelope": diode.model_dump(mode="json")},
+                    data={"transcript": text, "sanitized_ir": diode.sanitized_ir, "safety": safety, "diode_envelope": diode.model_dump(mode="json")},
                     estimated_cost_eur=round(cost, 6),
                 )
             except Exception as exc:  # noqa: BLE001

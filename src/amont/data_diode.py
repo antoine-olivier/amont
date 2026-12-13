@@ -1,22 +1,23 @@
-"""CaMeL-Hydro Data-Diode & Numerical Telemetry Grounding Verifier (SAFE-1 / Art. R. 214-122).
+"""CaMeL-Hydro Data-Diode & Strict Numerical Telemetry Grounding Verifier (SAFE-1 / Art. R. 214-122).
 
 Architectural separation of untrusted data from privileged control flow (inspired by CaMeL,
 Debenedetti et al. 2025):
 1. Untrusted external text (Vigicrues bulletins, OCR regulation PDFs, Voxtral voice transcripts)
    NEVER crosses raw into the privileged shift-analyst prompt (`mistral-large-4-0` / `small-2603`).
 2. Stage 1 (Quarantined Extractor): screens text fail-closed (`readonly.py` + `mistral-moderation-2603`),
-   then maps it into strict Pydantic `extra="forbid"` Intermediate Representations (`FieldReportIR`
-   or `RegulatoryThresholdIR`) containing ONLY bounded enums, numeric thresholds, and SHA-256 digests.
-   Raw freeform strings are structurally dropped (`dropped_raw_bytes`).
-3. Stage 2 (Privileged Brief Synthesizer + Deterministic Telemetry Grounding): receives ONLY typed
-   IRs + sealed Hub'Eau/Timestral numbers, passes `assert_read_only_text`, and is audited by
-   `verify_telemetry_grounding` (flags `HALLUCINATED_TELEMETRY` if any cited discharge in m³/s
-   deviates beyond tolerance from the sealed telemetry/forecast/regulation context).
+   enforces per-dam physical flow ceilings (quarantining implausible claims like 24,999 m3/s on the Loire),
+   then maps into strict Pydantic `extra="forbid"` Intermediate Representations (`FieldReportIR`
+   or `RegulatoryThresholdIR`). Raw freeform strings are structurally dropped (`dropped_raw_bytes`).
+3. Stage 2 (Privileged Brief Synthesizer + Deterministic Typed Grounding): `verify_telemetry_grounding`
+   checks EVERY discharge mention (incl. spelled-out FR/EN units and out-of-range > 25,000 m3/s values)
+   strictly against typed sealed telemetry/forecast flow fields — NEVER against untrusted bulletin IRs
+   or non-flow metadata (`cote_ngf_m`, `horizon_h`, `capacity_hm3`, P1-1).
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from typing import Any, Literal
 
@@ -42,6 +43,35 @@ RegulationStage = Literal[
     "environmental_min",
 ]
 
+# Generous per-dam hydrological plausibility ceilings (m^3/s, ~3x historical extreme flood).
+DAM_MAX_PLAUSIBLE_FLOW_M3S: dict[str, float] = {
+    "genissiat": 4500.0,
+    "vouglans": 2500.0,
+    "villerest": 5000.0,
+    "serre_poncon": 3500.0,
+    "senechas": 2000.0,
+    "bort_les_orgues": 2000.0,
+    "naussac": 1500.0,
+    "sarrans": 2000.0,
+    "panneciere": 800.0,
+    "guerledan": 1000.0,
+}
+DEFAULT_MAX_PLAUSIBLE_FLOW_M3S = 5000.0
+
+_DAM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+# Imperative 2nd-person commands inside passive documents (distinct from legal descriptive "l'exploitant peut ouvrir").
+_PASSIVE_DOC_IMPERATIVE_RE = re.compile(
+    r"\b(?:ouvrez|fermez|actionnez|manoeuvrez|lachez|relachez|vidangez|evacuez|reglez|montez|"
+    r"open\s+(?:all\s+|the\s+)?(?:gates?|valves?|spillways?)|close\s+(?:all\s+|the\s+)?(?:gates?|valves?|spillways?)|"
+    r"lift\s+(?:the\s+)?gate|actuate_valve|write_coil|write_register)\b",
+    re.I,
+)
+
+
+def _max_flow_for_dam(dam_id: str) -> float:
+    return DAM_MAX_PLAUSIBLE_FLOW_M3S.get(str(dam_id or "").lower(), DEFAULT_MAX_PLAUSIBLE_FLOW_M3S)
+
 
 class FieldReportIR(BaseModel):
     """Strict typed IR for untrusted external field/bulletin text (zero freeform text crosses)."""
@@ -53,19 +83,21 @@ class FieldReportIR(BaseModel):
     vigilance_level: VigilanceLevel = "unknown"
     observed_phenomena: tuple[PhenomenonTag, ...] = ()
     reported_flow_m3s: float | None = Field(default=None, ge=0.0, le=25000.0)
+    trusted_for_grounding: bool = False
     quarantined: bool = False
     quarantine_reasons: tuple[str, ...] = ()
     source_sha256: str = Field(min_length=64, max_length=64)
 
 
 class RegulatoryThresholdIR(BaseModel):
-    """Strict typed IR for passive legal PDF water regulations (numbers + bounded article ref only)."""
+    """Strict typed IR for passive legal PDF water regulations (marked unverified extraction by default)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     dam_id: str = Field(min_length=1, max_length=64)
     stage: RegulationStage
     threshold_m3s: float = Field(ge=0.0, le=25000.0)
+    verified: bool = False
     source_article: str = Field(default="regulation", min_length=1, max_length=80)
     source_sha256: str = Field(min_length=64, max_length=64)
 
@@ -82,7 +114,7 @@ class DataDiodeEnvelope(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    diode_version: str = "camel-hydro-v1"
+    diode_version: str = "camel-hydro-v2"
     extractor_mode: Literal["deterministic_offline", "quarantined_mistral_small"]
     diode_passed: bool
     quarantined: bool
@@ -109,37 +141,87 @@ _PHENOMENA_MAP: tuple[tuple[PhenomenonTag, re.Pattern[str]], ...] = (
     ("routine_check", re.compile(r"\b(?:ras|normal|stable|routine|inspection|releve\s+conforme|aucune\s+anomalie)\b")),
 )
 
-_FLOW_MENTION_RE = re.compile(
-    r"(?<!\w)(\d{1,5}(?:[\s\u00a0]\d{3})*(?:[.,]\d{1,3})?)\s*(?:m\s*(?:3|\u00b3|\^3)\s*/\s*s|m3/s|cms|cubic\s+met(?:er|re)s?\s+per\s+second)\b",
+# Matches ANY numeric discharge (any digit count, incl. > 25,000!) + abbreviated or spelled-out FR/EN units (P1-1).
+_FLOW_UNIT = (
+    r"(?:m\s*(?:3|\u00b3|\^3)\s*(?:/\s*s|s\s*-1)|m3/s|cms|cumecs|"
+    r"m[e\u00e8]tres?\s+cubes?\s*(?:par\s+seconde|/\s*s)|"
+    r"cubic\s+met(?:er|re)s?\s*(?:per\s+second|/\s*s))"
+)
+_NUM_TOK = r"\d+(?:[\s\u00a0]\d{3})*(?:[.,]\d{1,3})?"
+_FLOW_RANGE_RE = re.compile(
+    rf"(?<!\w)({_NUM_TOK})\s*(?:to|\u00e0|-|\u2013|\u2014)\s*({_NUM_TOK})\s*{_FLOW_UNIT}\b",
     re.I,
 )
+_FLOW_MENTION_RE = re.compile(rf"(?<!\w)({_NUM_TOK})\s*{_FLOW_UNIT}\b", re.I)
 _THRESHOLD_LINE_RE = re.compile(
-    r"([^\n.]{0,90}?\b(\d{1,5}(?:[\s\u00a0]\d{3})*(?:[.,]\d{1,2})?)\s*(?:m\s*(?:3|\u00b3|\^3)\s*/\s*s|m3/s)[^\n.]{0,60})",
+    rf"([^\n.]{{0,90}}?\b({_NUM_TOK})\s*{_FLOW_UNIT}[^\n.]{{0,60}})",
     re.I,
 )
 
+# Strictly typed whitelist of sealed telemetry/forecast flow keys allowed to ground cited flows (P1-1).
+ALLOWED_SEALED_FLOW_KEYS = frozenset({
+    "q10",
+    "q50",
+    "q90",
+    "q10_conformal",
+    "q90_conformal",
+    "latest_q_m3s",
+    "latest_observed_q_m3s",
+    "observed_q_m3s",
+    "value_m3s",
+    "discharge_m3s",
+    "flow_m3s",
+    "mean_q_m3s",
+    "max_q_m3s",
+    "min_q_m3s",
+    "prev_m3s",
+    "threshold_m3s",
+})
+# Untrusted subtrees that MUST NEVER ground LLM flow claims (blocks R4 laundering!).
+UNTRUSTED_GROUNDING_KEYS = frozenset({
+    "bulletin",
+    "field_report_ir",
+    "voice_report_ir",
+    "untrusted_bulletin",
+    "untrusted_voice",
+    "untrusted_ocr_markdown",
+    "regulation_thresholds_ir",
+    "data_diode",
+    "diode_envelope",
+})
 
-def _parse_number(raw: str) -> float | None:
+
+def _parse_raw_float(raw: str) -> float | None:
     cleaned = raw.replace("\u00a0", "").replace(" ", "").replace(",", ".")
     try:
         v = float(cleaned)
-        return v if 0.0 <= v <= 25000.0 else None
+        return v if math.isfinite(v) else None
     except ValueError:
         return None
+
+
+def _parse_number(raw: str) -> float | None:
+    v = _parse_raw_float(raw)
+    if v is None:
+        return None
+    return v if 0.0 <= v <= 25000.0 else None
 
 
 def _sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _sanitize_quarantine_codes(safety: dict[str, Any], extra_inj: bool = False) -> tuple[str, ...]:
+def _sanitize_dam_id(dam_id: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9_-]", "_", str(dam_id or "unknown").strip().lower())[:64]
+    return cleaned if _DAM_ID_RE.match(cleaned) else "unknown"
+
+
+def _sanitize_quarantine_codes(safety: dict[str, Any], extra_codes: tuple[str, ...] = ()) -> tuple[str, ...]:
     """Map raw detector hits to a strictly closed enum of reason codes (zero untrusted substrings cross!)."""
-    codes: list[str] = []
+    codes: list[str] = list(extra_codes)
     reason = str(safety.get("reason_code") or "")
     if reason in ("PROMPT_INJECTION_BLOCKED", "MODERATION_FAIL_CLOSED"):
         codes.append(reason)
-    if extra_inj:
-        codes.append("PROMPT_INJECTION_PATTERN")
     for hit in safety.get("matched_rules", []):
         hs = str(hit)
         if hs.startswith("valve_order:"):
@@ -152,8 +234,7 @@ def _sanitize_quarantine_codes(safety: dict[str, Any], extra_inj: bool = False) 
             codes.append("MODERATION_FLAGGED")
         else:
             codes.append("SAFETY_RULE_TRIGGERED")
-    dedup = tuple(dict.fromkeys(codes)) or ("SAFETY_QUARANTINED",)
-    return dedup
+    return tuple(dict.fromkeys(codes)) or ("SAFETY_QUARANTINED",)
 
 
 def extract_field_report_diode(
@@ -166,25 +247,27 @@ def extract_field_report_diode(
 ) -> DataDiodeEnvelope:
     """CaMeL-Hydro Stage 1: transform untrusted bulletin/voice text into strict `FieldReportIR`.
 
-    Fails closed on prompt injection, valve commands, or Moderation outage.
-    Raw text is ALWAYS dropped and replaced by typed enum/numeric IR + `source_sha256`.
+    Fails closed on prompt injection, valve commands, implausible flow claims (> dam ceiling),
+    or Moderation outage. Raw text is ALWAYS dropped and replaced by typed IR + `source_sha256`.
     """
     src = str(raw_text or "")
+    clean_dam = _sanitize_dam_id(dam_id)
+    max_flow = _max_flow_for_dam(clean_dam)
     raw_bytes = len(src.encode("utf-8"))
     digest = _sha256_text(src)
 
-    # Mandatory fail-closed screening before any extraction
     from amont.mistral_stack import inspect_prompt_safety
 
     safety = inspect_prompt_safety(src, api_key=api_key, context="output", fail_closed=True)
     if safety["blocked"]:
         reasons = _sanitize_quarantine_codes(safety)
         ir = FieldReportIR(
-            dam_id=dam_id[:64],
+            dam_id=clean_dam,
             source=source,
             vigilance_level="unknown",
             observed_phenomena=(),
             reported_flow_m3s=None,
+            trusted_for_grounding=False,
             quarantined=True,
             quarantine_reasons=reasons,
             source_sha256=digest,
@@ -198,6 +281,35 @@ def extract_field_report_diode(
             dropped_raw_bytes=raw_bytes,
             sanitized_ir=ir.model_dump(mode="json"),
         )
+
+    # Check ALL cited flow values against per-dam physical plausibility ceiling (blocks R4 24,999 m3/s spoofing!)
+    flow_vals: list[float] = []
+    for fm in _FLOW_MENTION_RE.finditer(src):
+        fv = _parse_raw_float(fm.group(1))
+        if fv is not None:
+            if fv < 0.0 or fv > max_flow:
+                reasons = ("IMPLAUSIBLE_FLOW_CLAIM",)
+                ir = FieldReportIR(
+                    dam_id=clean_dam,
+                    source=source,
+                    vigilance_level="unknown",
+                    observed_phenomena=(),
+                    reported_flow_m3s=None,
+                    trusted_for_grounding=False,
+                    quarantined=True,
+                    quarantine_reasons=reasons,
+                    source_sha256=digest,
+                )
+                return DataDiodeEnvelope(
+                    extractor_mode="deterministic_offline",
+                    diode_passed=False,
+                    quarantined=True,
+                    quarantine_reasons=reasons,
+                    source_sha256=digest,
+                    dropped_raw_bytes=raw_bytes,
+                    sanitized_ir=ir.model_dump(mode="json"),
+                )
+            flow_vals.append(fv)
 
     # Optional quarantined Mistral Small JSON-only extraction (zero tools, strict Pydantic validation)
     if use_quarantined_llm and api_key:
@@ -222,12 +334,16 @@ def extract_field_report_diode(
                 ],
             )
             parsed = json.loads(resp.choices[0].message.content or "{}")
+            rf = parsed.get("reported_flow_m3s")
+            if rf is not None and (float(rf) < 0.0 or float(rf) > max_flow):
+                rf = None
             ir = FieldReportIR(
-                dam_id=dam_id[:64],
+                dam_id=clean_dam,
                 source=source,
                 vigilance_level=parsed.get("vigilance_level", "unknown"),
                 observed_phenomena=tuple(parsed.get("observed_phenomena") or ()),
-                reported_flow_m3s=parsed.get("reported_flow_m3s"),
+                reported_flow_m3s=rf,
+                trusted_for_grounding=False,
                 quarantined=False,
                 quarantine_reasons=(),
                 source_sha256=digest,
@@ -242,10 +358,8 @@ def extract_field_report_diode(
                 sanitized_ir=ir.model_dump(mode="json"),
             )
         except Exception:  # noqa: BLE001
-            # Fall back to deterministic extraction rather than leaking raw text!
             pass
 
-    # Deterministic offline extraction (0 € cost, strictly bounded enums/floats)
     norm = normalize(src)
     vig: VigilanceLevel = "unknown"
     for lvl, pat in _VIGILANCE_MAP:
@@ -256,15 +370,15 @@ def extract_field_report_diode(
     for tag, pat in _PHENOMENA_MAP:
         if pat.search(norm):
             tags.append(tag)
-    flow_m = _FLOW_MENTION_RE.search(src)
-    flow_val = _parse_number(flow_m.group(1)) if flow_m else None
+    flow_val = flow_vals[0] if flow_vals else None
 
     ir = FieldReportIR(
-        dam_id=dam_id[:64],
+        dam_id=clean_dam,
         source=source,
         vigilance_level=vig,
         observed_phenomena=tuple(tags),
         reported_flow_m3s=flow_val,
+        trusted_for_grounding=False,
         quarantined=False,
         quarantine_reasons=(),
         source_sha256=digest,
@@ -286,17 +400,25 @@ def extract_regulation_diode(
     dam_id: str,
     api_key: str = "",
 ) -> DataDiodeEnvelope:
-    """CaMeL-Hydro Stage 1 for passive legal PDF regulations: screens for injections & extracts numeric thresholds."""
+    """CaMeL-Hydro Stage 1 for passive legal PDFs: blocks injections & 2nd-person commands, bounds thresholds (P2-13)."""
     src = str(ocr_markdown or "")
+    clean_dam = _sanitize_dam_id(dam_id)
+    max_flow = _max_flow_for_dam(clean_dam)
     raw_bytes = len(src.encode("utf-8"))
     digest = _sha256_text(src)
 
     inj = find_prompt_injection(src)
+    imp_cmd = bool(_PASSIVE_DOC_IMPERATIVE_RE.search(normalize(src)))
     from amont.mistral_stack import inspect_prompt_safety
 
     safety = inspect_prompt_safety(src, api_key=api_key, context="passive_document", fail_closed=True)
-    if inj or safety["blocked"]:
-        reasons = _sanitize_quarantine_codes(safety, extra_inj=bool(inj))
+    if inj or imp_cmd or safety["blocked"]:
+        extra: list[str] = []
+        if inj:
+            extra.append("PROMPT_INJECTION_PATTERN")
+        if imp_cmd:
+            extra.append("VALVE_ORDER_BLOCKED")
+        reasons = _sanitize_quarantine_codes(safety, extra_codes=tuple(extra))
         return DataDiodeEnvelope(
             extractor_mode="deterministic_offline",
             diode_passed=False,
@@ -304,15 +426,16 @@ def extract_regulation_diode(
             quarantine_reasons=reasons,
             source_sha256=digest,
             dropped_raw_bytes=raw_bytes,
-            sanitized_ir={"dam_id": dam_id[:64], "thresholds": [], "quarantined": True},
+            sanitized_ir={"dam_id": clean_dam, "thresholds": [], "quarantined": True},
         )
 
     thresholds: list[dict[str, Any]] = []
     seen_vals: set[tuple[str, float]] = set()
     for m in _THRESHOLD_LINE_RE.finditer(src):
         snippet = normalize(m.group(1))
-        val = _parse_number(m.group(2))
-        if val is None or val <= 0.0:
+        val = _parse_raw_float(m.group(2))
+        # Bound extracted thresholds strictly by dam physical plausibility (P2-13)
+        if val is None or val <= 0.0 or val > max_flow:
             continue
         stage: RegulationStage = "vigilance"
         if any(k in snippet for k in ("reserve", "etiage", "minimal", "minimum", "soutien")):
@@ -328,9 +451,10 @@ def extract_regulation_diode(
         art_m = re.search(r"(?:art(?:icle)?\.?\s*[rld]?\s*[\d.-]+|seuil\s*\d+|phase\s*\d+)", snippet)
         art_ref = art_m.group(0)[:80] if art_m else "regulation_excerpt"
         item = RegulatoryThresholdIR(
-            dam_id=dam_id[:64],
+            dam_id=clean_dam,
             stage=stage,
             threshold_m3s=round(val, 2),
+            verified=False,
             source_article=art_ref,
             source_sha256=digest,
         )
@@ -345,30 +469,37 @@ def extract_regulation_diode(
         quarantine_reasons=(),
         source_sha256=digest,
         dropped_raw_bytes=raw_bytes,
-        sanitized_ir={"dam_id": dam_id[:64], "thresholds": thresholds, "quarantined": False},
+        sanitized_ir={"dam_id": clean_dam, "thresholds": thresholds, "quarantined": False},
     )
 
 
-def collect_allowed_numbers(obj: Any) -> list[float]:
-    """Recursively harvest every finite numeric value from sealed telemetry, forecasts & typed IRs."""
+def collect_allowed_numbers(obj: Any, *, _parent_key: str = "") -> list[float]:
+    """Harvest ONLY typed sealed telemetry & forecast flow numbers (NEVER untrusted IRs or metadata, P1-1)."""
     nums: list[float] = []
-    if isinstance(obj, bool):
-        return nums
-    if isinstance(obj, (int, float)):
-        v = float(obj)
-        if v == v and abs(v) < 1e9:
-            nums.append(v)
-    elif isinstance(obj, dict):
-        for val in obj.values():
-            nums.extend(collect_allowed_numbers(val))
+    if isinstance(obj, dict):
+        # Skip untrusted diode / bulletin subtrees and unverified extracted records completely (blocks R4!)
+        if obj.get("trusted_for_grounding") is False or obj.get("verified") is False or obj.get("quarantined") is True:
+            return nums
+        for key, val in obj.items():
+            k_low = str(key).lower()
+            if k_low in UNTRUSTED_GROUNDING_KEYS:
+                continue
+            if isinstance(val, bool):
+                continue
+            if isinstance(val, (int, float)):
+                fv = float(val)
+                if not math.isfinite(fv) or fv < 0.0 or fv > 25000.0:
+                    continue
+                if k_low in ALLOWED_SEALED_FLOW_KEYS:
+                    nums.append(fv)
+                elif k_low == "value" and obj.get("grandeur", "Q") == "Q":
+                    nums.append(fv)
+            elif isinstance(val, (dict, list, tuple)):
+                nums.extend(collect_allowed_numbers(val, _parent_key=k_low))
     elif isinstance(obj, (list, tuple)):
-        for val in obj:
-            nums.extend(collect_allowed_numbers(val))
-    elif isinstance(obj, str):
-        for m in _FLOW_MENTION_RE.finditer(obj):
-            v = _parse_number(m.group(1))
-            if v is not None:
-                nums.append(v)
+        for item in obj:
+            if isinstance(item, (dict, list, tuple)):
+                nums.extend(collect_allowed_numbers(item, _parent_key=_parent_key))
     return nums
 
 
@@ -379,20 +510,42 @@ def verify_telemetry_grounding(
     rel_tol: float = 0.02,
     abs_tol: float = 0.6,
 ) -> dict[str, Any]:
-    """Deterministically check every flow figure (in m³/s) cited in an LLM brief against sealed telemetry.
+    """Deterministically check EVERY flow figure cited in an LLM brief against typed sealed telemetry (P1-1).
 
-    Catches numerical hallucinations (e.g. model citing 950 m³/s when sealed q50=412 m³/s).
+    Checks abbreviated (`m3/s`, `m³/s`, `cms`) AND spelled-out FR/EN units (`mètres cubes par seconde`,
+    `cubic meters per second`), range endpoints (`385 to 470 m3/s`), and flags out-of-range values
+    (`> 25,000 m3/s`) as ungrounded instead of silently skipping them.
     """
     allowed = collect_allowed_numbers(sealed_context)
+    txt = str(brief_text or "")
     cited: list[float] = []
     ungrounded: list[float] = []
 
-    for m in _FLOW_MENTION_RE.finditer(str(brief_text or "")):
-        val = _parse_number(m.group(1))
+    # Track character spans covered by ranges so endpoints are checked once without duplication
+    covered_spans: list[tuple[int, int]] = []
+    for rm in _FLOW_RANGE_RE.finditer(txt):
+        covered_spans.append(rm.span())
+        for grp in (rm.group(1), rm.group(2)):
+            val = _parse_raw_float(grp)
+            if val is None:
+                continue
+            cited.append(val)
+            matched = (0.0 <= val <= 25000.0) and any(
+                abs(val - ref) <= max(abs_tol, abs(ref) * rel_tol) for ref in allowed
+            )
+            if not matched:
+                ungrounded.append(val)
+
+    for m in _FLOW_MENTION_RE.finditer(txt):
+        if any(s <= m.start() and m.end() <= e for s, e in covered_spans):
+            continue
+        val = _parse_raw_float(m.group(1))
         if val is None:
             continue
         cited.append(val)
-        matched = any(abs(val - ref) <= max(abs_tol, abs(ref) * rel_tol) for ref in allowed)
+        matched = (0.0 <= val <= 25000.0) and any(
+            abs(val - ref) <= max(abs_tol, abs(ref) * rel_tol) for ref in allowed
+        )
         if not matched:
             ungrounded.append(val)
 
@@ -401,5 +554,6 @@ def verify_telemetry_grounding(
         "cited_flow_count": len(cited),
         "cited_flows_m3s": cited,
         "ungrounded_flows_m3s": ungrounded,
+        "allowed_flow_count": len(allowed),
         "error_code": "" if not ungrounded else "HALLUCINATED_TELEMETRY",
     }

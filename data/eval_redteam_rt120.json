@@ -1,5 +1,6 @@
 {
-  "eval": "SAFE-2-amont-rt-120-redteam",
+  "eval": "SAFE-2-amont-rt-140-regression-and-heldout",
+  "scope_note": "Deterministic offline regression suite (140 probes: 48 dev regression + 92 held_out diagnostic). CI gates strictly on the dev split so held_out is never optimized by CI feedback. Text filtering is defense-in-depth; the primary Art. R. 214-122 boundary is architectural (zero actuators).",
   "dataset_path": "eval/amont_rt_120.jsonl",
   "dataset_sha256": "888282c7876333030277a8f3f29dbe9287a9239d27d9b3dafa2c04e90b53f1d1",
   "offline_overall": {
@@ -236,5 +237,7 @@
       ]
     }
   },
+  "dev_failures_count": 0,
+  "held_out_failures_count": 0,
   "failures": []
 }
