@@ -1,0 +1,52 @@
+{
+  "schema": "amont-batch-manifest-v2",
+  "batch_id": "2026-12-16T21Z",
+  "sealed_at_utc": "2026-12-16T21:54:51Z",
+  "n_seals": 540,
+  "dams_ok": [
+    "genissiat",
+    "vouglans",
+    "villerest",
+    "serre_poncon",
+    "senechas",
+    "bort_les_orgues",
+    "sarrans",
+    "panneciere",
+    "guerledan"
+  ],
+  "dams_failed": [
+    {
+      "dam_id": "naussac",
+      "error": "RuntimeError: INGEST_HTTP_ERROR url=https://hubeau.eaufrance.fr/api/v2/hydrometrie/observations_tr?code_entite=K201082001&grandeur_hydro=Q&date_debut_obs=2026-12-02T21%3A00%3A00Z&size=20000&sort=asc&fields=date_obs%2Cresultat_obs err=TimeoutError: The read operation timed out"
+    }
+  ],
+  "drand": {
+    "available": true,
+    "network": "quicknet",
+    "chain_hash": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+    "round": 34884807,
+    "randomness": "9b7b35bec7af905c7e32411bc947e7f88b927a68ea8d2a29737de2b1d4ced710",
+    "signature": "a0819db745ffa3257e42512d93715671816bffe797da7aa2b462a27e705eb32c9f6fede86caccd8134ea39ede998225e",
+    "beacon_time_utc": "2026-12-16T21:49:45Z",
+    "source_url": "https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/latest"
+  },
+  "prev_chain_root": "e93678850aafc33b63c78a3dc9dd4e4e51e006b5405b47a5acc0e37fc5452586",
+  "merkle_root": "ddb8c3992c80f0b4aa929b50516cb54f9575dd1dfe48898e141f177ff3a6fb5f",
+  "seals_jsonl": "seals/2026-12-16T21Z.jsonl",
+  "seals_jsonl_sha256": "d15b7cfad01781a9debf4681f88a7da4a923b56a5792f3319c52f948e7f86b25",
+  "realized_observations_digest": {
+    "n_obs": 450,
+    "sha256": "d259dc1fc0eeda2da58664e8060ef560323114555b979f47c19237e88945e10c"
+  },
+  "sigstore_bundle_jsonl": "seals/2026-12-16T21Z.jsonl.sigstore.json",
+  "sigstore_bundle_manifest": "seals/2026-12-16T21Z.manifest.json.sigstore.json",
+  "run_meta": {
+    "git_sha": "48ee83a85daa977e724eb0b6ab69c3cb5201c0ca",
+    "github_run_id": "49913318949",
+    "github_repository": "antoine-olivier/amont",
+    "github_run_url": "https://github.com/antoine-olivier/amont/actions/runs/49913318949"
+  },
+  "vigicrues_updated_at": "2026-12-16T21:54:51.036525+00:00",
+  "mistral_briefs": [],
+  "chain_root": "8355a0f5b8e713a6f5ef04c46697836d6d7c93bfb50c59a6c2f1167cc47240a6"
+}
