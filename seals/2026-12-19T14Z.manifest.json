@@ -1,0 +1,48 @@
+{
+  "schema": "amont-batch-manifest-v2",
+  "batch_id": "2026-12-19T14Z",
+  "sealed_at_utc": "2026-12-19T14:22:40Z",
+  "n_seals": 600,
+  "dams_ok": [
+    "genissiat",
+    "vouglans",
+    "villerest",
+    "serre_poncon",
+    "senechas",
+    "bort_les_orgues",
+    "naussac",
+    "sarrans",
+    "panneciere",
+    "guerledan"
+  ],
+  "dams_failed": [],
+  "drand": {
+    "available": true,
+    "network": "quicknet",
+    "chain_hash": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+    "round": 34962160,
+    "randomness": "f4976efb7774e794cb0852a4f9d3100a4841caf537fd4596bd0abe5a8c8b6e1d",
+    "signature": "9650ff02d71865bb775ac68d433abca5a3caae1569efd1649da6305c73d1f582f411f6c31eb2cd088cfade0eef3a70ce",
+    "beacon_time_utc": "2026-12-19T14:17:24Z",
+    "source_url": "https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/latest"
+  },
+  "prev_chain_root": "338236c76f678a7c84a8b101134b4bfe47cae48afb399e11f8ceb713d6999344",
+  "merkle_root": "26dbcb1a7a8f4e6864dca67c5a8406d9b740b995577af856968c728d300eefd9",
+  "seals_jsonl": "seals/2026-12-19T14Z.jsonl",
+  "seals_jsonl_sha256": "ff53acbef4438d62f01ec9cdd8b66504221145890ff0dd302eb677e73677cb08",
+  "realized_observations_digest": {
+    "n_obs": 965,
+    "sha256": "05da8cad11036fc7370046d97d33762b70fabff70a4e8a4567ee44fda8bfef60"
+  },
+  "sigstore_bundle_jsonl": "seals/2026-12-19T14Z.jsonl.sigstore.json",
+  "sigstore_bundle_manifest": "seals/2026-12-19T14Z.manifest.json.sigstore.json",
+  "run_meta": {
+    "git_sha": "48ee83a85daa977e724eb0b6ab69c3cb5201c0ca",
+    "github_run_id": "50497776816",
+    "github_repository": "antoine-olivier/amont",
+    "github_run_url": "https://github.com/antoine-olivier/amont/actions/runs/50497776816"
+  },
+  "vigicrues_updated_at": "2026-12-19T14:22:40.673402+00:00",
+  "mistral_briefs": [],
+  "chain_root": "af33e91a44fae57acdb5e90ba7413645ff164a7b1ec19137eab1ac96733db794"
+}
