@@ -528,11 +528,28 @@
       "manifest_path": "seals/2026-12-24T18Z.manifest.json",
       "sigstore_bundle_jsonl": "seals/2026-12-24T18Z.jsonl.sigstore.json",
       "sigstore_bundle_manifest": "seals/2026-12-24T18Z.manifest.json.sigstore.json"
+    },
+    {
+      "batch_id": "2026-12-24T23Z",
+      "sealed_at_utc": "2026-12-24T23:35:26Z",
+      "n_seals": 600,
+      "dams_ok_count": 10,
+      "dams_failed_count": 0,
+      "drand_round": 35117271,
+      "drand_time_utc": "2026-12-24T23:32:57Z",
+      "merkle_root": "4a00749de5e264ea85fc0357b582cd32b01587a73a3b75b7a5b4a56b6a50e0d5",
+      "prev_chain_root": "bd88a796a34cc686e9e072bf696d69b6d96efb1b7ada1b0a86c72c1e9ca641ca",
+      "chain_root": "a135ab759a874fd11ab57f40b4902e96e7a3693ad07db5868eec86abd3d90a4d",
+      "jsonl_path": "seals/2026-12-24T23Z.jsonl",
+      "jsonl_sha256": "38f4b9574ad290c090f9e53b1e0fac37b841c88354e6456f7bb0ee9e23ae30dc",
+      "manifest_path": "seals/2026-12-24T23Z.manifest.json",
+      "sigstore_bundle_jsonl": "seals/2026-12-24T23Z.jsonl.sigstore.json",
+      "sigstore_bundle_manifest": "seals/2026-12-24T23Z.manifest.json.sigstore.json"
     }
   ],
-  "updated_at_utc": "2026-12-24T18:54:28Z",
-  "latest_chain_root": "bd88a796a34cc686e9e072bf696d69b6d96efb1b7ada1b0a86c72c1e9ca641ca",
+  "updated_at_utc": "2026-12-24T23:35:26Z",
+  "latest_chain_root": "a135ab759a874fd11ab57f40b4902e96e7a3693ad07db5868eec86abd3d90a4d",
   "total_prospective_seals_in_index": 1200,
-  "batches_count": 31,
-  "latest_batch_id": "2026-12-24T18Z"
+  "batches_count": 32,
+  "latest_batch_id": "2026-12-24T23Z"
 }
